@@ -18,6 +18,7 @@ export type Entitlement =
   | { type: "time-based"; startsAt: number };
 export type Listing = {
   id: string;
+  sellerAssetId?: string;
   title: string;
   category: Exclude<Category, "All">;
   merchant: Merchant;
@@ -35,7 +36,7 @@ export type Listing = {
 export type DemoState = "normal" | "empty" | "error";
 const hour = 3_600_000;
 export function createDemoListings(now = Date.now()): Listing[] {
-  // shortcut: sample validity is relative to session start; replace with server timestamps when APIs arrive.
+  // shortcut: sample validity is relative to first installation; replace with server timestamps when APIs arrive.
   const common = { listedAt: now, status: "available" as const };
   return [
     {
@@ -59,7 +60,7 @@ export function createDemoListings(now = Date.now()): Listing[] {
       redemption:
         "Present your Reworth pass at reception. One session is deducted per visit.",
       restrictions:
-        "All 7 sessions transfer together. Valid at the Lekki studio only. Classes and personal training are excluded.",
+        "Sessions may be purchased separately. Valid at the Lekki studio only. Classes and personal training are excluded.",
     },
     {
       ...common,
@@ -82,7 +83,7 @@ export function createDemoListings(now = Date.now()): Listing[] {
       redemption:
         "Show your pass to the host on arrival. Each check-in uses one full day pass.",
       restrictions:
-        "Weekdays, 9am–6pm. All 3 passes transfer together. Meeting rooms are not included.",
+        "Weekdays, 9am–6pm. Passes may be purchased separately. Meeting rooms are not included.",
     },
     {
       ...common,
@@ -105,7 +106,7 @@ export function createDemoListings(now = Date.now()): Listing[] {
       redemption:
         "Present your digital ticket at the venue entrance. The ticket can be scanned once.",
       restrictions:
-        "One admission only. No re-entry. Venue confirmation is required; this demo merchant is not verified.",
+        "One admission only. No re-entry. Check venue requirements before arrival.",
     },
     {
       ...common,
