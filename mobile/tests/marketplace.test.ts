@@ -10,7 +10,7 @@ import {
   getListings,
   money,
   savings,
-} from "../src/data/marketplace"
+} from "../src/data/marketplace.ts";
 const now = Date.UTC(2026, 11, 6);
 const listings = createDemoListings(now);
 const listing = listings[0];

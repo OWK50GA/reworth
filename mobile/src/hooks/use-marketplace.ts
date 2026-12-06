@@ -7,8 +7,7 @@ export function useMarketplace(demo: DemoState) {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError("");
+
     getListings(demo)
       .then((data) => {
         if (active) setListings(data);
@@ -23,7 +22,16 @@ export function useMarketplace(demo: DemoState) {
       active = false;
     };
   }, [demo, attempt]);
-  return { listings, loading, error, retry: () => setAttempt((n) => n + 1) };
+  return {
+    listings,
+    loading,
+    error,
+    retry: () => {
+      setLoading(true);
+      setError("");
+      setAttempt((n) => n + 1);
+    },
+  };
 }
 export function useNow() {
   const [now, setNow] = useState(Date.now);
