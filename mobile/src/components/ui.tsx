@@ -1,20 +1,28 @@
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { colors, ui } from "../theme";
+import { useTheme } from "../theme";
 import { expiryLabel, money, savings, type Listing } from "../data/marketplace";
 import { useNow } from "../hooks/use-marketplace";
 
 export function Icon({
   name,
   size = 20,
-  color = colors.ink,
+  color,
 }: {
   name: ComponentProps<typeof Feather>["name"];
   size?: number;
-  color?: string;
+  color?: ComponentProps<typeof Feather>["color"] | null;
 }) {
-  return <Feather name={name} size={size} color={color} accessible={false} />;
+  const { colors } = useTheme();
+  return (
+    <Feather
+      name={name}
+      size={size}
+      color={color ?? colors.ink}
+      accessible={false}
+    />
+  );
 }
 export function Button({
   label,
@@ -27,6 +35,8 @@ export function Button({
   disabled?: boolean;
   secondary?: boolean;
 }) {
+  const { colors } = useTheme();
+  const styles = makeStyles(colors);
   return (
     <Pressable
       accessibilityRole="button"
@@ -48,7 +58,7 @@ export function Button({
       <Text
         style={[
           styles.buttonText,
-          { color: disabled || secondary ? colors.ink : "#FFF" },
+          { color: disabled || secondary ? colors.ink : colors.onPrimary },
         ]}
       >
         {label}
@@ -65,6 +75,8 @@ export function IconButton({
   label: string;
   onPress: () => void;
 }) {
+  const { colors } = useTheme();
+  const styles = makeStyles(colors);
   return (
     <Pressable
       accessibilityRole="button"
@@ -86,6 +98,8 @@ export function Badge({
   children: ReactNode;
   amber?: boolean;
 }) {
+  const { colors } = useTheme();
+  const styles = makeStyles(colors);
   return (
     <View
       style={[
@@ -121,6 +135,7 @@ export function Price({
   listing: Listing;
   large?: boolean;
 }) {
+  const { colors, ui } = useTheme();
   return (
     <View style={[ui.row, { flexWrap: "wrap" }]}>
       <Text
@@ -151,6 +166,7 @@ export function ListingPhoto({
   photo: Listing["photo"];
   height?: number;
 }) {
+  const { colors, ui } = useTheme();
   const [failed, setFailed] = useState(false);
   return failed ? (
     <View
@@ -183,6 +199,8 @@ export function ListingCard({
   onPress: () => void;
   compact?: boolean;
 }) {
+  const { colors, ui, reducedMotion } = useTheme();
+  const styles = makeStyles(colors);
   return (
     <Pressable
       accessibilityRole="button"
@@ -191,7 +209,10 @@ export function ListingCard({
       style={({ pressed }) => [
         styles.card,
         compact && { width: 270 },
-        { opacity: pressed ? 0.85 : 1 },
+        {
+          opacity: pressed ? 0.85 : 1,
+          transform: [{ scale: pressed && !reducedMotion ? 0.985 : 1 }],
+        },
       ]}
     >
       <View>
@@ -232,6 +253,7 @@ export function StatePanel({
   action?: string;
   onAction?: () => void;
 }) {
+  const { colors, ui } = useTheme();
   return (
     <View
       style={[ui.panel, { padding: 28, alignItems: "center", gap: 14 }]}
@@ -247,6 +269,8 @@ export function StatePanel({
   );
 }
 export function Skeleton() {
+  const { colors, ui } = useTheme();
+  const styles = makeStyles(colors);
   return (
     <View
       accessibilityLabel="Loading offers"
@@ -265,44 +289,50 @@ export function Skeleton() {
     </View>
   );
 }
-const styles = StyleSheet.create({
-  button: {
-    minHeight: 52,
-    padding: 14,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  buttonText: { fontSize: 15, fontWeight: "700", lineHeight: 22 },
-  iconButton: {
-    minWidth: 48,
-    minHeight: 48,
-    borderRadius: 24,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  badge: {
-    borderRadius: 7,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    alignSelf: "flex-start",
-    flexShrink: 1,
-  },
-  card: {
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    overflow: "hidden",
-  },
-  discount: { position: "absolute", top: 12, left: 12 },
-  skeletonLine: {
-    height: 16,
-    backgroundColor: colors.line,
-    borderRadius: 4,
-    width: "85%",
-  },
-});
+const makeStyles = (colors: ReturnType<typeof useTheme>["colors"]) =>
+  StyleSheet.create({
+    button: {
+      minHeight: 52,
+      padding: 14,
+      borderRadius: 28,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    buttonText: {
+      fontFamily: "Commissioner",
+      fontSize: 15,
+      fontWeight: "700",
+      lineHeight: 22,
+    },
+    iconButton: {
+      minWidth: 48,
+      minHeight: 48,
+      borderRadius: 24,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.line,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    badge: {
+      borderRadius: 7,
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+      alignSelf: "flex-start",
+      flexShrink: 1,
+    },
+    card: {
+      borderRadius: 16,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.line,
+      overflow: "hidden",
+    },
+    discount: { position: "absolute", top: 12, left: 12 },
+    skeletonLine: {
+      height: 16,
+      backgroundColor: colors.line,
+      borderRadius: 4,
+      width: "85%",
+    },
+  });

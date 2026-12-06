@@ -1,0 +1,343 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Explore (Light) — Reworth</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'citron': '#C5D438',
+        'on-citron': '#1A1D00',
+        'citron-soft': '#EBFB5C',
+        'on-citron-soft': '#1A1D00',
+        'success': '#1F6E43',
+        'on-success': '#FFFFFF',
+        'success-container': '#DFF7E5',
+        'on-success-container': '#0B1F15',
+        'warning': '#9A5B00',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFF0D6',
+        'on-warning-container': '#3B2000',
+        'disabled': '#E5E2DB',
+        'on-disabled': '#5F5E59',
+        'light-primary': '#14281D',
+        'light-on-primary': '#FCF9F2',
+        'light-primary-container': '#D0E8D7',
+        'light-on-primary-container': '#0B1F15',
+        'light-secondary': '#596156',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E3E8DC',
+        'light-on-secondary-container': '#161D15',
+        'light-tertiary': '#444B00',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#DDED4F',
+        'light-on-tertiary-container': '#1A1D00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#410002',
+        'light-background': '#F7F3E9',
+        'light-on-background': '#161B17',
+        'light-surface': '#F7F3E9',
+        'light-surface-container-lowest': '#FFFDF9',
+        'light-surface-container-low': '#F1ECE0',
+        'light-surface-container': '#EAE4D5',
+        'light-surface-container-high': '#E2DBC9',
+        'light-surface-container-highest': '#DAD2BE',
+        'light-on-surface': '#161B17',
+        'light-on-surface-variant': '#464D47',
+        'light-outline': '#73756C',
+        'light-outline-variant': '#D8D1C1',
+        'light-inverse-surface': '#232B25',
+        'light-inverse-on-surface': '#F7F3E9',
+        'dark-primary': '#F4F0E6',
+        'dark-on-primary': '#0B130F',
+        'dark-primary-container': '#1D3528',
+        'dark-on-primary-container': '#D8E8DD',
+        'dark-secondary': '#B3C0B6',
+        'dark-on-secondary': '#0B130F',
+        'dark-secondary-container': '#1E3026',
+        'dark-on-secondary-container': '#DCE6DF',
+        'dark-tertiary': '#D2E04A',
+        'dark-on-tertiary': '#1A1D00',
+        'dark-tertiary-container': '#2A3106',
+        'dark-on-tertiary-container': '#E8F56B',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#5C1414',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0B130F',
+        'dark-on-background': '#F4F0E6',
+        'dark-surface': '#0B130F',
+        'dark-surface-container-lowest': '#070D0A',
+        'dark-surface-container-low': '#121E18',
+        'dark-surface-container': '#182820',
+        'dark-surface-container-high': '#20342A',
+        'dark-surface-container-highest': '#2A4236',
+        'dark-on-surface': '#F4F0E6',
+        'dark-on-surface-variant': '#B3C0B6',
+        'dark-outline': '#7E9084',
+        'dark-outline-variant': '#293D32',
+        'dark-inverse-surface': '#F4F0E6',
+        'dark-inverse-on-surface': '#14281D',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '28px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Crimson Pro"', 'sans-serif'],
+        'headline': ['"Crimson Pro"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.5px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press-feedback': '120ms',
+        'tab-switch': '200ms',
+        'sheet-enter': '280ms',
+        'sheet-exit': '180ms',
+        'splash-resolve': '1250ms',
+      },
+      transitionDelay: {
+        'press-feedback': '0ms',
+        'tab-switch': '0ms',
+        'sheet-enter': '0ms',
+        'sheet-exit': '0ms',
+        'splash-resolve': '0ms',
+      },
+      transitionTimingFunction: {
+        'press-feedback': 'cubic-bezier(0.2, 0, 0, 1)',
+        'tab-switch': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'sheet-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'splash-resolve': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@500;600;700&amp;family=Commissioner:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Header & Search -->
+    <header class="px-page-margin pt-8 pb-3 flex flex-col gap-3">
+      <div class="flex items-baseline justify-between">
+        <h1 data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-light-on-surface">
+          Explore
+        </h1>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">14 offers in Lagos</span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <label for="search-explore-light" class="sr-only">Search Lagos offers</label>
+        <div class="flex-1 min-h-[48px] px-4 rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-center gap-2.5">
+          <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" aria-hidden="true">search</span>
+          <input id="search-explore-light" type="search" value="Lekki &amp; VI" placeholder="Search gyms, coworking, events" class="w-full bg-transparent border-0 p-0 text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:ring-0">
+        </div>
+        <button id="toggle-filters-light" type="button" aria-expanded="false" aria-label="Filters" class="w-12 h-12 rounded-md bg-light-primary text-light-on-primary inline-flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">tune</span>
+        </button>
+      </div>
+
+      <!-- Category Chips -->
+      <div class="flex items-center gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Categories">
+        <button type="button" role="tab" aria-selected="true" class="min-h-[40px] px-4 rounded-full bg-light-primary text-light-on-primary shrink-0">
+          <span data-design-text-token="label-md" class="font-label text-label-md">All (14)</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="min-h-[40px] px-4 rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface shrink-0">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Fitness</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="min-h-[40px] px-4 rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface shrink-0">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Coworking</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="min-h-[40px] px-4 rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface shrink-0">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Events</span>
+        </button>
+      </div>
+
+      <!-- Active Sort & Filter Summary Row -->
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <div class="flex items-center gap-2 overflow-x-auto">
+          <span class="px-2.5 py-1 rounded-sm bg-light-surface-container border border-light-outline-variant inline-flex items-center gap-1 shrink-0">
+            <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant" aria-hidden="true">swap_vert</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Highest savings</span>
+          </span>
+          <span class="px-2.5 py-1 rounded-sm bg-light-surface-container border border-light-outline-variant inline-flex items-center gap-1 shrink-0">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Under ₦25k</span>
+          </span>
+        </div>
+        <button id="toggle-empty-light" type="button" class="min-h-[36px] px-2 text-light-on-surface-variant shrink-0">
+          <span data-design-text-token="label-md" class="font-label text-label-md underline">Empty state</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="px-page-margin flex flex-col gap-4">
+      <!-- Results List -->
+      <section id="explore-results-light" aria-label="Search results" class="flex flex-col gap-3">
+        <!-- Result 1: Unit package -->
+        <article class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant shadow-[0_2px_10px_-2px_rgba(20,40,29,0.06)] p-3 flex items-center gap-3">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrA7o68swYCPZBkehLTNW5LQ-8OiBvsZ_2-ZB8-gzDylE3dvwp_Dfmy0szlT0KBskNTbZBhhPiDPK64epK5b31mDhP7YhBpsNMN_g-IjiAsYbAwkLFCYzbCWCgJMmJ3yLHZ_PDp_Tv2OfVAE3FX6wIl6KxY-t5tUhQdRDfFbufDYwDbIDaQCUWGqtDUV6JyYO4x_fwdxLFRjdrzDzQcUjAfMg2jhNBo80hsaUVe28oPAm1PQBTLxnsPO" alt="Form Studio Lekki" class="w-24 h-24 rounded-md object-cover shrink-0">
+          <div class="flex-1 min-w-0 flex flex-col gap-1">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1 text-light-on-surface-variant truncate">
+                <span data-design-text-token="label-md" class="font-label text-label-md truncate">Form Studio · Lekki</span>
+                <span class="material-symbols-outlined text-[14px] text-success shrink-0" aria-label="Verified">verified</span>
+              </div>
+              <span class="px-2 py-0.5 rounded-sm bg-citron text-on-citron shrink-0">
+                <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">-40%</span>
+              </span>
+            </div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">7 gym sessions remaining</h2>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Valid 12 more days</span>
+            <div class="flex items-baseline gap-2 pt-0.5">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface tabular-nums">₦21,000</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant line-through tabular-nums">₦35,000</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Result 2: Coworking -->
+        <article class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant shadow-[0_2px_10px_-2px_rgba(20,40,29,0.06)] p-3 flex items-center gap-3">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCtEoGfW-QKNkUD0RaMb47cF3l-aJbZn8OhL6mXCzpclcwYAh6GJOO8pidV4PQ7IjNJ3jGDFb-jXQWwXklZQ5k5vyT_eB3ykgjJx1Ry858LYwkCvZ-NYVKoMgb6enI6zy2TKMyTe8iDZpjcZCxZmXDygkAdCnGzwWTtjGWbWZUnGfu3lBH84BPiPe9478Hv3SS0ErVvkyO2TEE3Gbomd2DfCb_fHgE2AbeztxYYHb-bBbGdyBNCvV8sd3H2op4FoHLM0g" alt="Workstation Victoria Island" class="w-24 h-24 rounded-md object-cover shrink-0">
+          <div class="flex-1 min-w-0 flex flex-col gap-1">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1 text-light-on-surface-variant truncate">
+                <span data-design-text-token="label-md" class="font-label text-label-md truncate">Workstation · VI</span>
+                <span class="material-symbols-outlined text-[14px] text-success shrink-0" aria-label="Verified">verified</span>
+              </div>
+              <span class="px-2 py-0.5 rounded-sm bg-citron text-on-citron shrink-0">
+                <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">-36%</span>
+              </span>
+            </div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">3 coworking day passes</h2>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Valid until 28 Dec</span>
+            <div class="flex items-baseline gap-2 pt-0.5">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface tabular-nums">₦13,500</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant line-through tabular-nums">₦21,000</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Result 3: Single-use ticket -->
+        <article class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant shadow-[0_2px_10px_-2px_rgba(20,40,29,0.06)] p-3 flex items-center gap-3">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCgap1P1Yt6I8uF_theJ-yQwkjP2MbD9r6VHp6JRY5FL31LAoeRx0Vw5Qle_0ZJ1kVklHYhtb3rP4rsqy1N0mBYp2lWDqURZVmmOT4faK8StL_ME5JWMHXMCqH3EStUMYETX_v9OjHOGt6m43P5amMFvH93XQX44hk2EpNEzFkz6K3Bxahe0yf0-bOYMldLXvp2O5gBCdBswvUTPi-mjmB7_z6xObb4PtkS9yXTDpixITWGXT9L4fbwpDgTig" alt="Ikoyi Jazz Terrace" class="w-24 h-24 rounded-md object-cover shrink-0">
+          <div class="flex-1 min-w-0 flex flex-col gap-1">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1 text-light-on-surface-variant truncate">
+                <span data-design-text-token="label-md" class="font-label text-label-md truncate">Ikoyi Jazz Terrace</span>
+                <span class="material-symbols-outlined text-[14px] text-success shrink-0" aria-label="Verified">verified</span>
+              </div>
+              <span class="px-2 py-0.5 rounded-sm bg-citron text-on-citron shrink-0">
+                <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">-28%</span>
+              </span>
+            </div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">1 VIP rooftop ticket</h2>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Sat, 14 Dec · Single-use</span>
+            <div class="flex items-baseline gap-2 pt-0.5">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface tabular-nums">₦18,000</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant line-through tabular-nums">₦25,000</span>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Empty State (Toggled) -->
+      <section id="explore-empty-light" class="hidden rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-8 flex flex-col items-center text-center gap-3">
+        <span class="w-12 h-12 rounded-full bg-light-surface-container flex items-center justify-center text-light-on-surface-variant">
+          <span class="material-symbols-outlined text-[24px]" aria-hidden="true">search_off</span>
+        </span>
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">No matching passes</h2>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant max-w-[260px] text-pretty">
+          Try widening your Lagos neighbourhood filter or clearing the price cap.
+        </p>
+        <button id="reset-filters-light" type="button" class="min-h-[48px] px-6 rounded-full bg-light-primary text-light-on-primary mt-1">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Reset filters</span>
+        </button>
+      </section>
+    </main>
+
+    <!-- 5-Tab Bottom Navigation -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-light-surface-container-lowest border-t border-light-outline-variant px-2 pt-2 pb-5 z-20">
+      <div class="grid grid-cols-5 items-center">
+        <a href="#home" class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">home</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Home</span>
+        </a>
+        <a href="#explore" aria-current="page" class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-light-primary">
+          <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">explore</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Explore</span>
+        </a>
+        <a href="#assets" class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">confirmation_number</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">My Assets</span>
+        </a>
+        <a href="#activity" class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">receipt_long</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Activity</span>
+        </a>
+        <a href="#profile" class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">person</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Profile</span>
+        </a>
+      </div>
+    </nav>
+
+  </div>
+
+  <script>
+    const results = document.getElementById('explore-results-light');
+    const empty = document.getElementById('explore-empty-light');
+    document.getElementById('toggle-empty-light').addEventListener('click', () => {
+      const showingEmpty = empty.classList.contains('hidden');
+      empty.classList.toggle('hidden', !showingEmpty);
+      results.classList.toggle('hidden', showingEmpty);
+    });
+    document.getElementById('reset-filters-light').addEventListener('click', () => {
+      empty.classList.add('hidden');
+      results.classList.remove('hidden');
+    });
+  </script>
+
+
+</body></html>

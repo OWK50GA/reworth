@@ -2,7 +2,7 @@ import { ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Badge, Button, Icon, IconButton } from "./ui";
-import { colors, ui } from "../theme";
+import { useTheme } from "../theme";
 export function PreviewScreen({
   title,
   description,
@@ -12,6 +12,7 @@ export function PreviewScreen({
   description: string;
   icon: "layers" | "activity" | "user" | "bell";
 }) {
+  const { colors, ui } = useTheme();
   const router = useRouter();
   return (
     <SafeAreaView style={ui.page} edges={["top"]}>
