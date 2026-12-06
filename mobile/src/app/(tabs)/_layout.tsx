@@ -1,11 +1,13 @@
 import { Tabs } from "expo-router";
 import { Icon } from "../../components/ui";
-import { colors } from "../../theme";
+import { useTheme } from "../../theme";
 export default function TabLayout() {
+  const { colors, reducedMotion } = useTheme();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
+        animation: reducedMotion ? "none" : "fade",
         tabBarActiveTintColor: colors.teal,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
@@ -22,35 +24,48 @@ export default function TabLayout() {
         name="index"
         options={{
           title: "Home",
-          tabBarIcon: ({ color }) => <Icon name="home" color={color} />,
+          tabBarIcon: ({ focused }) => (
+            <Icon name="home" color={focused ? colors.teal : colors.muted} />
+          ),
         }}
       />
       <Tabs.Screen
         name="explore"
         options={{
           title: "Explore",
-          tabBarIcon: ({ color }) => <Icon name="search" color={color} />,
+          tabBarIcon: ({ focused }) => (
+            <Icon name="search" color={focused ? colors.teal : colors.muted} />
+          ),
         }}
       />
       <Tabs.Screen
         name="assets"
         options={{
           title: "My Assets",
-          tabBarIcon: ({ color }) => <Icon name="layers" color={color} />,
+          tabBarIcon: ({ focused }) => (
+            <Icon name="layers" color={focused ? colors.teal : colors.muted} />
+          ),
         }}
       />
       <Tabs.Screen
         name="activity"
         options={{
           title: "Activity",
-          tabBarIcon: ({ color }) => <Icon name="activity" color={color} />,
+          tabBarIcon: ({ focused }) => (
+            <Icon
+              name="activity"
+              color={focused ? colors.teal : colors.muted}
+            />
+          ),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color }) => <Icon name="user" color={color} />,
+          tabBarIcon: ({ focused }) => (
+            <Icon name="user" color={focused ? colors.teal : colors.muted} />
+          ),
         }}
       />
     </Tabs>
