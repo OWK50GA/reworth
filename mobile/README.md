@@ -1,57 +1,61 @@
 # Reworth mobile
 
-React Native + Expo + TypeScript + Expo Router. Warm white, deep teal and photo-led discovery, with Nigerian sample merchants and NGN prices.
+Expo SDK 58 / React Native 0.88, Android-first. See the [project README](../README.md) for full setup, device instructions and product scope.
 
 ## Run
 
-Use Node 22.23+ and npm. From this directory:
-
 ```sh
 npm ci
+npm start
 npm run android
-# Or scan the QR from npm start using an Expo Go version compatible with SDK 58.
 npm run web
 ```
 
-Android emulator requires the Android SDK and an available virtual device. iOS builds require macOS or EAS. The app does not request location or payment permissions.
+Use Node 22.23+ and an SDK-compatible Expo Go installation. No API keys or backend service are needed.
 
-## Included
+## Core journey
 
-- Home and Explore with merchant/product search and category filtering.
-- Listing details for single-use tickets, unit packages and remaining subscriptions; local WAT dates, NGN prices, savings and expiry status.
-- Five-tab navigation, notification preview and explicit checkout preview. No payment is taken.
-- Bundled photos, shared UI tokens, loading skeletons, retry and empty states.
+Complete onboarding, discover an offer, review a quantity and confirm a simulated purchase. Open the new pass in My Assets to redeem or list remaining value. Listings reserve units; cancelling or expiry releases them. Time-based pass presentation leaves expiry unchanged. Activity records show the result of each exchange.
 
-The other tabs are labelled previews. Authentication, asset management, purchases, push notifications and live backend updates are not implemented.
+Explore keeps filters and sorting behind the sliders button beside search. Changes apply immediately and stay active when the panel closes. Reset filters preserves the query and category.
 
-## Data and design
+Profile includes a local display name and optional email, appearance, merchant follows, inbox preferences, currency and help. The inbox links to activity and owned passes expiring within 48 hours. Passes, listings, reservations, transaction history and settings survive restarts. Development builds include checkout outcome controls and a confirmed marketplace reset under Profile → About Reworth → Developer tools.
 
-`src/data/marketplace.ts` owns the small frontend model and mock service. Replace its service methods when API contracts arrive; components do not access fixture arrays. Money is integer kobo, dates are epoch milliseconds. Mock validity starts at app session startup, and in-app clocks update every second. No mock funds or purchases persist.
+QR generation, authentication, transfers, interests, balances, push notifications, real payments and backend integration are deferred. Checkout and redemption record actions on the device. No money moves and pass references do not grant merchant entry.
 
-Shared tokens live in `src/theme.ts`; common controls and cards are in `src/components/ui.tsx`. System fonts follow device scaling. Search is local; location is a fixed Lagos demo label. Verification badges explicitly represent sample status.
+## Architecture
 
-Inspiration: [Too Good To Go](https://www.toogoodtogo.com/en-us/how-does-the-app-work) for discovery, [TicketSwap](https://www.ticketswap.com/how-does-it-work) for resale clarity, and [ClassPass](https://classpass.com/try) for service quantities. Bundled illustrative photography: [gym](https://unsplash.com/photos/1534438327276-14e5300c3a48), [workspace](https://unsplash.com/photos/1497366754035-f200968a6e72), [event](https://unsplash.com/photos/1470229722913-7c0e2dbbafd3) via Unsplash image CDN. These images do not depict the fictional merchants.
+- `src/theme.tsx`: semantic palettes, typography and persisted appearance/onboarding settings.
+- `src/state.tsx`: account context with serialized updates and expiry handling.
+- `src/data/storage.ts` validates the versioned snapshot, restores reservations and publishes changes after a successful write.
+- `src/data/demo.ts`: pure validated transaction transitions and reservation expiry.
+- `src/data/marketplace.ts`: generic listing/entitlement models and seeds.
+- `src/components/screens.tsx`: connected purchase, ownership, resale, redemption and activity screens.
+- `src/components/marketplace.tsx`: Home and Explore, including the expandable filter panel.
+- `src/components/logo.tsx` and `launch.tsx`: extracted reference mark, animation and onboarding.
 
-## Checks and demo states
+## Validation
 
 ```sh
 npm run typecheck
 npm run lint
 npm test
 npx expo install --check
-npx expo-doctor
-npx expo export --platform android
+npx expo export --platform web --platform android
 ```
 
-Open `/?demo=empty` or `/?demo=error` for repeatable Home states. Use `/listing/not-real` for a missing offer. Search for `Form`, select Events, and clear the filters to check search states. Each listing can be opened directly by ID. Verify Android back, all tabs, purchase preview and notification dismissal. Check 320px width and enlarged system fonts. Purchase eligibility boundary and sold-state behavior are covered in unit checks.
+Use `/?demo=empty`, `/?demo=error` and `/listing/not-real` for marketplace state checks after onboarding. Retry remains in the selected error scenario until the query parameter is removed. Check both themes, 320px layouts, large fonts, Android back navigation and reduced motion on a device.
 
-## Android APK
-
-The `preview` EAS profile produces an installable APK:
+## APK
 
 ```sh
-npx eas-cli login
-npx eas-cli build --platform android --profile preview
+npx eas-cli@latest login
+npx eas-cli@latest build:configure --platform android
+npx eas-cli@latest build --platform android --profile preview
 ```
 
-This requires your Expo account and an EAS project association. No project/account IDs or signing credentials are committed. A native bundle export verifies packaging but is not an APK.
+Requires your Expo account, project association and signing setup. The preview profile creates an APK. Bundle export is not an installable build; the host controls the initial Expo Go screen. The animated Reworth logo starts after native splash dismissal. Check a cold launch in a release build for the full handoff.
+
+## Assets
+
+The original Stitch exports are preserved in `assets/design/`. The app bundles Crimson Pro, Commissioner and Source Code Pro from Google Fonts under their accompanying OFL licenses. Original photographs are bundled from Unsplash image IDs `photo-1534438327276-14e5300c3a48`, `photo-1497366754035-f200968a6e72` and `photo-1470229722913-7c0e2dbbafd3`. They do not depict the fictional merchants.
