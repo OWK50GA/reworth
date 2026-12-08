@@ -9,3 +9,6 @@ pub mod state;
 pub mod storage;
 pub mod telemetry;
 pub mod db;
+pub mod domain;
+pub mod ports;
+pub mod adapters;

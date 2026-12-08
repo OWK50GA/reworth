@@ -1,0 +1,110 @@
+# Reworth Backend Implementation Plan
+
+## Working rule
+
+Build one replaceable unit at a time. Domain code must not depend on Axum, SQLx, Redis, or Fiber RPC types. Adapters implement ports; application services coordinate them.
+
+## Phase 1: domain contracts — current slice
+
+- Define entitlement, trade, and payment states.
+- Encode valid transitions as methods.
+- Add tests for valid and invalid transitions.
+- Keep this module free of infrastructure dependencies.
+
+**Done when:** invalid ownership/payment transitions are rejected by unit tests.
+
+## Phase 2: ports and in-memory adapters — implemented
+
+- Define `EntitlementStore`, `PaymentRail`, and `CredentialStore` traits.
+- Implement in-memory adapters for service tests.
+- Define domain-level payment and credential types.
+
+**Done when:** a complete purchase can be tested without PostgreSQL or a Fiber node.
+
+Implemented in `src/ports.rs`, `src/adapters/memory.rs`, and `tests/phase2.rs`.
+The three ports are object-safe async traits. `MemoryStore` implements both
+storage ports using shared state so ownership transfer and credential rotation
+are atomic. Reservation and payment ids reject conflicting retries. Completion
+retries return the original credential issuance snapshot; current credential
+validity must be read through `CredentialStore`.
+
+The purchase test drives the ports directly. This is not the Phase 5 application
+service. Its caller verifies settlement before completing transfer; the storage
+port itself cannot verify an external payment or merchant authority. Payment
+settlement and storage updates are not an atomic cross-system transaction.
+
+Scope and limits:
+- Payment receipt and unpaid expiry are explicit simulation helpers, absent from
+  `PaymentRail`. No funds move and no Fiber RPCs are called.
+- Invoice observations are separate from payer payment states; polling may skip
+  intermediate observations. Held TLC expiry is not simulated or validated.
+- Credentials are ownership/redemption metadata, not production bearer secrets.
+- Memory state has no durability or expiry worker and is not wired into AppState.
+- This slice preserves the existing single-transfer `Sold` lifecycle. Relisting,
+  account registration, merchant authorization, and external transfer enforcement
+  are not implemented here.
+- PostgreSQL and Fiber implementations remain Phases 3 and 4 respectively.
+
+Validation (2026-12-08): six Phase 2 tests and nine existing library tests passed
+with Rust/Cargo 1.95.0; existing warnings remain in health/config code. No new
+dependencies were added.
+
+Reproduce from `server`:
+
+```bash
+CARGO_TARGET_DIR=/tmp/reworth-server-target cargo test --locked --offline --test phase2 --lib
+```
+
+Offline execution requires dependencies already cached. Tests cover simulated
+purchase/redemption, competing buyers, ownership checks, conflicting retries,
+credential revocation, cancellation before/after receipt, and unpaid expiry.
+
+## Phase 3: PostgreSQL adapter
+
+- Add migrations for entitlements, listings, trades, payments, credentials, redemptions, and outbox events.
+- Implement row-locked reservation.
+- Implement idempotency keys and monotonic state updates.
+
+**Done when:** competing reservations and duplicate retries are safe.
+
+## Phase 4: Fiber adapter
+
+- Implement the `PaymentRail` port over Fiber JSON-RPC.
+- Add invoice creation, status retrieval, settlement, and cancellation.
+- Keep settlement preimages inside the payment service; never expose them through HTTP.
+
+**Done when:** the adapter passes contract tests against a fake RPC and the verified Fiber testnet flow.
+
+## Phase 5: trade application service
+
+- Reserve entitlement and snapshot price.
+- Create payment intent through the outbox.
+- Reconcile Fiber status.
+- Settle only after the entitlement checks pass.
+- Transfer ownership and rotate credentials in one database transaction.
+- Recover unresolved trades after restart.
+
+**Done when:** crash, timeout, duplicate event, cancellation, and double-purchase tests pass.
+
+## Phase 6: HTTP API
+
+- Add listing, trade, payment-status, and redemption endpoints.
+- Keep handlers thin: parse input, call application service, map result.
+- Preserve idempotency and authorization at the service boundary.
+
+**Done when:** the complete buyer/seller/merchant demo flow works through HTTP.
+
+## Phase 7: operational hardening
+
+- Add polling/reconciliation worker.
+- Add structured audit events and redacted logs.
+- Add metrics for payment latency, failures, and unresolved trades.
+- Add deployment configuration and a reproducible local runbook.
+
+## Deferred
+
+- CKB Cell entitlement backend.
+- Shared-preimage atomic exchange.
+- LSP-dependent onboarding.
+- Partial transfers and partial redemption.
+- Split payouts and royalties.
