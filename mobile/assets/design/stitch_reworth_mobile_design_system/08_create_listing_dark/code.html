@@ -1,0 +1,268 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Listing (Dark) — Reworth</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'citron': '#C5D438',
+        'on-citron': '#1A1D00',
+        'citron-soft': '#EBFB5C',
+        'on-citron-soft': '#1A1D00',
+        'success': '#1F6E43',
+        'on-success': '#FFFFFF',
+        'success-container': '#DFF7E5',
+        'on-success-container': '#0B1F15',
+        'warning': '#9A5B00',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFF0D6',
+        'on-warning-container': '#3B2000',
+        'disabled': '#E5E2DB',
+        'on-disabled': '#5F5E59',
+        'light-primary': '#14281D',
+        'light-on-primary': '#FCF9F2',
+        'light-primary-container': '#D0E8D7',
+        'light-on-primary-container': '#0B1F15',
+        'light-secondary': '#596156',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E3E8DC',
+        'light-on-secondary-container': '#161D15',
+        'light-tertiary': '#444B00',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#DDED4F',
+        'light-on-tertiary-container': '#1A1D00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#410002',
+        'light-background': '#F7F3E9',
+        'light-on-background': '#161B17',
+        'light-surface': '#F7F3E9',
+        'light-surface-container-lowest': '#FFFDF9',
+        'light-surface-container-low': '#F1ECE0',
+        'light-surface-container': '#EAE4D5',
+        'light-surface-container-high': '#E2DBC9',
+        'light-surface-container-highest': '#DAD2BE',
+        'light-on-surface': '#161B17',
+        'light-on-surface-variant': '#464D47',
+        'light-outline': '#73756C',
+        'light-outline-variant': '#D8D1C1',
+        'light-inverse-surface': '#232B25',
+        'light-inverse-on-surface': '#F7F3E9',
+        'dark-primary': '#F4F0E6',
+        'dark-on-primary': '#0B130F',
+        'dark-primary-container': '#1D3528',
+        'dark-on-primary-container': '#D8E8DD',
+        'dark-secondary': '#B3C0B6',
+        'dark-on-secondary': '#0B130F',
+        'dark-secondary-container': '#1E3026',
+        'dark-on-secondary-container': '#DCE6DF',
+        'dark-tertiary': '#D2E04A',
+        'dark-on-tertiary': '#1A1D00',
+        'dark-tertiary-container': '#2A3106',
+        'dark-on-tertiary-container': '#E8F56B',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#5C1414',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0B130F',
+        'dark-on-background': '#F4F0E6',
+        'dark-surface': '#0B130F',
+        'dark-surface-container-lowest': '#070D0A',
+        'dark-surface-container-low': '#121E18',
+        'dark-surface-container': '#182820',
+        'dark-surface-container-high': '#20342A',
+        'dark-surface-container-highest': '#2A4236',
+        'dark-on-surface': '#F4F0E6',
+        'dark-on-surface-variant': '#B3C0B6',
+        'dark-outline': '#7E9084',
+        'dark-outline-variant': '#293D32',
+        'dark-inverse-surface': '#F4F0E6',
+        'dark-inverse-on-surface': '#14281D',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '28px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Crimson Pro"', 'sans-serif'],
+        'headline': ['"Crimson Pro"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.5px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press-feedback': '120ms',
+        'tab-switch': '200ms',
+        'sheet-enter': '280ms',
+        'sheet-exit': '180ms',
+        'splash-resolve': '1250ms',
+      },
+      transitionDelay: {
+        'press-feedback': '0ms',
+        'tab-switch': '0ms',
+        'sheet-enter': '0ms',
+        'sheet-exit': '0ms',
+        'splash-resolve': '0ms',
+      },
+      transitionTimingFunction: {
+        'press-feedback': 'cubic-bezier(0.2, 0, 0, 1)',
+        'tab-switch': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'sheet-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'splash-resolve': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@500;600;700&amp;family=Commissioner:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-dark-surface flex flex-col pb-28" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Task-Flow Header -->
+    <header class="px-page-margin pt-8 pb-4 flex items-center justify-between">
+      <button type="button" aria-label="Go back" class="w-12 h-12 rounded-full bg-dark-surface-container border border-dark-outline-variant inline-flex items-center justify-center text-dark-on-surface">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+      </button>
+      <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-dark-on-surface">List pass for resale</h1>
+      <div class="w-12"></div>
+    </header>
+
+    <main class="px-page-margin flex flex-col gap-5">
+      <!-- Selected Owned Pass -->
+      <article class="rounded-lg bg-dark-surface-container-low border border-dark-outline-variant shadow-[inset_0_1px_0_0_rgba(244,240,230,0.06)] p-4 flex items-center gap-3">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrCtEoGfW-QKNkUD0RaMb47cF3l-aJbZn8OhL6mXCzpclcwYAh6GJOO8pidV4PQ7IjNJ3jGDFb-jXQWwXklZQ5k5vyT_eB3ykgjJx1Ry858LYwkCvZ-NYVKoMgb6enI6zy2TKMyTe8iDZpjcZCxZmXDygkAdCnGzwWTtjGWbWZUnGfu3lBH84BPiPe9478Hv3SS0ErVvkyO2TEE3Gbomd2DfCb_fHgE2AbeztxYYHb-bBbGdyBNCvV8sd3H2op4FoHLM0g" alt="Workstation Victoria Island" class="w-16 h-16 rounded-md object-cover brightness-90 contrast-105 shrink-0">
+        <div class="flex-1 min-w-0">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-dark-on-surface-variant">Workstation · Victoria Island</span>
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface">3 coworking day passes</h2>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-dark-on-surface-variant">Original value ₦7,000 / pass · Expires 28 Dec</span>
+        </div>
+      </article>
+
+      <!-- Quantity Stepper -->
+      <section class="rounded-lg bg-dark-surface-container-low border border-dark-outline-variant p-4 flex items-center justify-between">
+        <div>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface block">Quantity to list</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-dark-on-surface-variant">Up to 3 passes available</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <button id="qty-minus-dark" type="button" aria-label="Decrease quantity" class="w-11 h-11 rounded-full bg-dark-surface-container border border-dark-outline-variant inline-flex items-center justify-center text-dark-on-surface">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">remove</span>
+          </button>
+          <span id="qty-val-dark" data-design-text-token="title-lg" class="font-title text-title-lg text-dark-on-surface tabular-nums w-5 text-center">3</span>
+          <button id="qty-plus-dark" type="button" aria-label="Increase quantity" class="w-11 h-11 rounded-full bg-dark-surface-container border border-dark-outline-variant inline-flex items-center justify-center text-dark-on-surface">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Asking Price Input -->
+      <section class="rounded-lg bg-dark-surface-container-low border border-dark-outline-variant p-4 flex flex-col gap-2">
+        <div class="flex items-baseline justify-between">
+          <label for="price-dark" data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface">Asking price (₦)</label>
+          <span class="px-2 py-0.5 rounded-sm bg-citron text-on-citron">
+            <span id="discount-badge-dark" data-design-text-token="label-md" class="font-label text-label-md tabular-nums">36% off original</span>
+          </span>
+        </div>
+        <div class="min-h-[48px] px-4 rounded-md bg-dark-surface-container border border-dark-outline-variant flex items-center gap-2">
+          <span data-design-text-token="title-lg" class="font-title text-title-lg text-dark-on-surface-variant">₦</span>
+          <input id="price-dark" type="number" value="13500" class="w-full bg-transparent border-0 p-0 font-title text-title-lg text-dark-on-surface tabular-nums focus:ring-0">
+        </div>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-dark-on-surface-variant tabular-nums">
+          Original value for 3 passes: ₦21,000
+        </span>
+      </section>
+
+      <!-- Fee & Seller Proceeds Breakdown -->
+      <section aria-label="Seller proceeds" class="rounded-lg bg-dark-surface-container border border-dark-outline-variant p-4 flex flex-col gap-2.5">
+        <div class="flex items-center justify-between">
+          <span data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface-variant">Buyer pays</span>
+          <span id="buyer-pays-dark" data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface tabular-nums">₦13,500</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface-variant">Marketplace fee (5%)</span>
+          <span id="fee-dark" data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface-variant tabular-nums">-₦675</span>
+        </div>
+        <div class="pt-2.5 border-t border-dark-outline-variant flex items-baseline justify-between">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface">You receive</span>
+          <span id="proceeds-dark" data-design-text-token="headline-md" class="font-headline text-headline-md text-dark-tertiary tabular-nums">₦12,825</span>
+        </div>
+      </section>
+    </main>
+
+    <!-- Sticky Publish Dock -->
+    <footer class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-dark-surface-container-low border-t border-dark-outline-variant px-page-margin pt-3 pb-6 z-20 flex flex-col gap-2">
+      <button type="button" class="w-full min-h-[48px] px-6 py-3 rounded-full bg-dark-primary text-dark-on-primary inline-flex items-center justify-center">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Review &amp; publish listing</span>
+      </button>
+    </footer>
+
+  </div>
+
+  <script>
+    let qty = 3;
+    const qtyEl = document.getElementById('qty-val-dark');
+    const priceInput = document.getElementById('price-dark');
+    const buyerPays = document.getElementById('buyer-pays-dark');
+    const feeEl = document.getElementById('fee-dark');
+    const proceedsEl = document.getElementById('proceeds-dark');
+
+    function updateTotals() {
+      const p = Math.max(0, Number(priceInput.value) || 0);
+      const fee = Math.round(p * 0.05);
+      buyerPays.textContent = '₦' + p.toLocaleString();
+      feeEl.textContent = '-₦' + fee.toLocaleString();
+      proceedsEl.textContent = '₦' + (p - fee).toLocaleString();
+    }
+
+    document.getElementById('qty-minus-dark').addEventListener('click', () => {
+      if (qty > 1) { qty--; qtyEl.textContent = qty; }
+    });
+    document.getElementById('qty-plus-dark').addEventListener('click', () => {
+      if (qty < 3) { qty++; qtyEl.textContent = qty; }
+    });
+    priceInput.addEventListener('input', updateTotals);
+  </script>
+
+
+</body></html>

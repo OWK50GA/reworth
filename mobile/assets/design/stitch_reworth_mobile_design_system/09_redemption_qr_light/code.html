@@ -1,0 +1,258 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Redemption QR (Light) — Reworth</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'citron': '#C5D438',
+        'on-citron': '#1A1D00',
+        'citron-soft': '#EBFB5C',
+        'on-citron-soft': '#1A1D00',
+        'success': '#1F6E43',
+        'on-success': '#FFFFFF',
+        'success-container': '#DFF7E5',
+        'on-success-container': '#0B1F15',
+        'warning': '#9A5B00',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFF0D6',
+        'on-warning-container': '#3B2000',
+        'disabled': '#E5E2DB',
+        'on-disabled': '#5F5E59',
+        'light-primary': '#14281D',
+        'light-on-primary': '#FCF9F2',
+        'light-primary-container': '#D0E8D7',
+        'light-on-primary-container': '#0B1F15',
+        'light-secondary': '#596156',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E3E8DC',
+        'light-on-secondary-container': '#161D15',
+        'light-tertiary': '#444B00',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#DDED4F',
+        'light-on-tertiary-container': '#1A1D00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#410002',
+        'light-background': '#F7F3E9',
+        'light-on-background': '#161B17',
+        'light-surface': '#F7F3E9',
+        'light-surface-container-lowest': '#FFFDF9',
+        'light-surface-container-low': '#F1ECE0',
+        'light-surface-container': '#EAE4D5',
+        'light-surface-container-high': '#E2DBC9',
+        'light-surface-container-highest': '#DAD2BE',
+        'light-on-surface': '#161B17',
+        'light-on-surface-variant': '#464D47',
+        'light-outline': '#73756C',
+        'light-outline-variant': '#D8D1C1',
+        'light-inverse-surface': '#232B25',
+        'light-inverse-on-surface': '#F7F3E9',
+        'dark-primary': '#F4F0E6',
+        'dark-on-primary': '#0B130F',
+        'dark-primary-container': '#1D3528',
+        'dark-on-primary-container': '#D8E8DD',
+        'dark-secondary': '#B3C0B6',
+        'dark-on-secondary': '#0B130F',
+        'dark-secondary-container': '#1E3026',
+        'dark-on-secondary-container': '#DCE6DF',
+        'dark-tertiary': '#D2E04A',
+        'dark-on-tertiary': '#1A1D00',
+        'dark-tertiary-container': '#2A3106',
+        'dark-on-tertiary-container': '#E8F56B',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#5C1414',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0B130F',
+        'dark-on-background': '#F4F0E6',
+        'dark-surface': '#0B130F',
+        'dark-surface-container-lowest': '#070D0A',
+        'dark-surface-container-low': '#121E18',
+        'dark-surface-container': '#182820',
+        'dark-surface-container-high': '#20342A',
+        'dark-surface-container-highest': '#2A4236',
+        'dark-on-surface': '#F4F0E6',
+        'dark-on-surface-variant': '#B3C0B6',
+        'dark-outline': '#7E9084',
+        'dark-outline-variant': '#293D32',
+        'dark-inverse-surface': '#F4F0E6',
+        'dark-inverse-on-surface': '#14281D',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '28px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Crimson Pro"', 'sans-serif'],
+        'headline': ['"Crimson Pro"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.5px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press-feedback': '120ms',
+        'tab-switch': '200ms',
+        'sheet-enter': '280ms',
+        'sheet-exit': '180ms',
+        'splash-resolve': '1250ms',
+      },
+      transitionDelay: {
+        'press-feedback': '0ms',
+        'tab-switch': '0ms',
+        'sheet-enter': '0ms',
+        'sheet-exit': '0ms',
+        'splash-resolve': '0ms',
+      },
+      transitionTimingFunction: {
+        'press-feedback': 'cubic-bezier(0.2, 0, 0, 1)',
+        'tab-switch': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'sheet-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'splash-resolve': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@500;600;700&amp;family=Commissioner:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col pb-10" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Task-Flow Header -->
+    <header class="px-page-margin pt-8 pb-4 flex items-center justify-between">
+      <button type="button" aria-label="Go back" class="w-12 h-12 rounded-full bg-light-surface-container-low border border-light-outline-variant inline-flex items-center justify-center text-light-on-surface">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+      </button>
+      <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Redeem pass</h1>
+      <div class="w-12"></div>
+    </header>
+
+    <main class="px-page-margin flex-1 flex flex-col gap-5">
+      <!-- Digital Pass Ticket -->
+      <article class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant shadow-[0_2px_10px_-2px_rgba(20,40,29,0.06)] p-5 flex flex-col items-center text-center gap-4">
+        <div class="w-full flex items-center justify-between border-b border-light-outline-variant pb-3">
+          <div class="text-left">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Workstation · Victoria Island</span>
+            <h2 id="pass-title-light" data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">1 coworking day pass</h2>
+          </div>
+          <span id="pass-status-light" class="px-2.5 py-1 rounded-sm bg-success-container text-on-success-container inline-flex items-center gap-1">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">qr_code_2</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Ready</span>
+          </span>
+        </div>
+
+        <!-- High-Contrast QR Frame -->
+        <div id="qr-box-light" class="p-4 rounded-md bg-light-surface-container-lowest border border-light-outline-variant">
+          <svg viewBox="0 0 120 120" class="w-44 h-44" role="img" aria-label="QR code for pass RW-4092-VI">
+            <rect width="120" height="120" fill="#FFFDF9"></rect>
+            <g fill="#14281D">
+              <rect x="10" y="10" width="32" height="32" rx="4"></rect>
+              <rect x="16" y="16" width="20" height="20" fill="#FFFDF9"></rect>
+              <rect x="21" y="21" width="10" height="10"></rect>
+              <rect x="78" y="10" width="32" height="32" rx="4"></rect>
+              <rect x="84" y="16" width="20" height="20" fill="#FFFDF9"></rect>
+              <rect x="89" y="21" width="10" height="10"></rect>
+              <rect x="10" y="78" width="32" height="32" rx="4"></rect>
+              <rect x="16" y="84" width="20" height="20" fill="#FFFDF9"></rect>
+              <rect x="21" y="89" width="10" height="10"></rect>
+              <rect x="50" y="14" width="8" height="8"></rect>
+              <rect x="62" y="14" width="8" height="18"></rect>
+              <rect x="50" y="28" width="8" height="14"></rect>
+              <rect x="14" y="50" width="16" height="8"></rect>
+              <rect x="36" y="50" width="18" height="8"></rect>
+              <rect x="62" y="50" width="12" height="12"></rect>
+              <rect x="82" y="50" width="24" height="8"></rect>
+              <rect x="50" y="68" width="16" height="8"></rect>
+              <rect x="74" y="68" width="10" height="18"></rect>
+              <rect x="92" y="68" width="14" height="14"></rect>
+              <rect x="50" y="86" width="14" height="20"></rect>
+              <rect x="70" y="94" width="18" height="12"></rect>
+              <rect x="94" y="90" width="12" height="16"></rect>
+            </g>
+          </svg>
+        </div>
+
+        <div class="w-full py-2.5 px-4 rounded-md bg-light-surface-container-low flex items-center justify-between">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Check-in code</span>
+          <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface">RW-4092-VI</span>
+        </div>
+
+        <p id="qr-hint-light" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+          Present this code at the Victoria Island reception desk. 3 of 5 passes remaining before check-in.
+        </p>
+      </article>
+
+      <!-- Instructions -->
+      <section class="rounded-lg bg-light-surface-container-low border border-light-outline-variant p-4 flex items-start gap-3">
+        <span class="material-symbols-outlined text-[20px] text-light-primary mt-0.5" aria-hidden="true">info</span>
+        <div>
+          <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Reception instructions</h3>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant mt-0.5 text-pretty">
+            Screen brightness increases automatically. Once scanned, 1 day pass is deducted and your remaining balance updates.
+          </p>
+        </div>
+      </section>
+
+      <button id="sim-redeem-light" type="button" class="w-full min-h-[48px] px-6 py-3 rounded-full bg-light-primary text-light-on-primary inline-flex items-center justify-center mt-auto">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Simulate merchant check-in</span>
+      </button>
+    </main>
+
+  </div>
+
+  <script>
+    const btn = document.getElementById('sim-redeem-light');
+    const status = document.getElementById('pass-status-light');
+    const hint = document.getElementById('qr-hint-light');
+    btn.addEventListener('click', () => {
+      status.innerHTML = '<span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span><span data-design-text-token="label-md" class="font-label text-label-md">Redeemed</span>';
+      hint.textContent = 'Check-in confirmed at Workstation VI. 2 of 5 day passes remaining.';
+      btn.disabled = true;
+      btn.className = 'w-full min-h-[48px] px-6 py-3 rounded-full bg-disabled text-on-disabled inline-flex items-center justify-center mt-auto cursor-not-allowed';
+      btn.querySelector('span').textContent = 'Check-in confirmed';
+    });
+  </script>
+
+
+</body></html>

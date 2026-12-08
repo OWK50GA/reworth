@@ -1,0 +1,263 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Listing Details (Dark) — Reworth</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'citron': '#C5D438',
+        'on-citron': '#1A1D00',
+        'citron-soft': '#EBFB5C',
+        'on-citron-soft': '#1A1D00',
+        'success': '#1F6E43',
+        'on-success': '#FFFFFF',
+        'success-container': '#DFF7E5',
+        'on-success-container': '#0B1F15',
+        'warning': '#9A5B00',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFF0D6',
+        'on-warning-container': '#3B2000',
+        'disabled': '#E5E2DB',
+        'on-disabled': '#5F5E59',
+        'light-primary': '#14281D',
+        'light-on-primary': '#FCF9F2',
+        'light-primary-container': '#D0E8D7',
+        'light-on-primary-container': '#0B1F15',
+        'light-secondary': '#596156',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E3E8DC',
+        'light-on-secondary-container': '#161D15',
+        'light-tertiary': '#444B00',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#DDED4F',
+        'light-on-tertiary-container': '#1A1D00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#410002',
+        'light-background': '#F7F3E9',
+        'light-on-background': '#161B17',
+        'light-surface': '#F7F3E9',
+        'light-surface-container-lowest': '#FFFDF9',
+        'light-surface-container-low': '#F1ECE0',
+        'light-surface-container': '#EAE4D5',
+        'light-surface-container-high': '#E2DBC9',
+        'light-surface-container-highest': '#DAD2BE',
+        'light-on-surface': '#161B17',
+        'light-on-surface-variant': '#464D47',
+        'light-outline': '#73756C',
+        'light-outline-variant': '#D8D1C1',
+        'light-inverse-surface': '#232B25',
+        'light-inverse-on-surface': '#F7F3E9',
+        'dark-primary': '#F4F0E6',
+        'dark-on-primary': '#0B130F',
+        'dark-primary-container': '#1D3528',
+        'dark-on-primary-container': '#D8E8DD',
+        'dark-secondary': '#B3C0B6',
+        'dark-on-secondary': '#0B130F',
+        'dark-secondary-container': '#1E3026',
+        'dark-on-secondary-container': '#DCE6DF',
+        'dark-tertiary': '#D2E04A',
+        'dark-on-tertiary': '#1A1D00',
+        'dark-tertiary-container': '#2A3106',
+        'dark-on-tertiary-container': '#E8F56B',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#5C1414',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0B130F',
+        'dark-on-background': '#F4F0E6',
+        'dark-surface': '#0B130F',
+        'dark-surface-container-lowest': '#070D0A',
+        'dark-surface-container-low': '#121E18',
+        'dark-surface-container': '#182820',
+        'dark-surface-container-high': '#20342A',
+        'dark-surface-container-highest': '#2A4236',
+        'dark-on-surface': '#F4F0E6',
+        'dark-on-surface-variant': '#B3C0B6',
+        'dark-outline': '#7E9084',
+        'dark-outline-variant': '#293D32',
+        'dark-inverse-surface': '#F4F0E6',
+        'dark-inverse-on-surface': '#14281D',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '28px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Crimson Pro"', 'sans-serif'],
+        'headline': ['"Crimson Pro"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.5px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press-feedback': '120ms',
+        'tab-switch': '200ms',
+        'sheet-enter': '280ms',
+        'sheet-exit': '180ms',
+        'splash-resolve': '1250ms',
+      },
+      transitionDelay: {
+        'press-feedback': '0ms',
+        'tab-switch': '0ms',
+        'sheet-enter': '0ms',
+        'sheet-exit': '0ms',
+        'splash-resolve': '0ms',
+      },
+      transitionTimingFunction: {
+        'press-feedback': 'cubic-bezier(0.2, 0, 0, 1)',
+        'tab-switch': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'sheet-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'splash-resolve': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@500;600;700&amp;family=Commissioner:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-dark-surface flex flex-col pb-28" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Task-Flow Header -->
+    <header class="px-page-margin pt-8 pb-3 flex items-center justify-between">
+      <button type="button" aria-label="Go back" class="w-12 h-12 rounded-full bg-dark-surface-container border border-dark-outline-variant inline-flex items-center justify-center text-dark-on-surface">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+      </button>
+      <span data-design-text-token="label-md" class="font-label text-label-md text-dark-on-surface-variant">Unit package</span>
+      <button type="button" aria-label="Save listing" class="w-12 h-12 rounded-full bg-dark-surface-container border border-dark-outline-variant inline-flex items-center justify-center text-dark-on-surface">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bookmark_border</span>
+      </button>
+    </header>
+
+    <main class="px-page-margin flex flex-col gap-5">
+      <!-- Hero Image -->
+      <div class="relative aspect-[4/3] w-full rounded-lg overflow-hidden bg-dark-surface-container border border-dark-outline-variant">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrA7o68swYCPZBkehLTNW5LQ-8OiBvsZ_2-ZB8-gzDylE3dvwp_Dfmy0szlT0KBskNTbZBhhPiDPK64epK5b31mDhP7YhBpsNMN_g-IjiAsYbAwkLFCYzbCWCgJMmJ3yLHZ_PDp_Tv2OfVAE3FX6wIl6KxY-t5tUhQdRDfFbufDYwDbIDaQCUWGqtDUV6JyYO4x_fwdxLFRjdrzDzQcUjAfMg2jhNBo80hsaUVe28oPAm1PQBTLxnsPO" alt="Form Studio Lekki interior" class="w-full h-full object-cover brightness-90 contrast-105">
+        <div class="absolute inset-0 bg-gradient-to-t from-dark-surface/65 via-transparent to-transparent pointer-events-none"></div>
+        <span class="absolute top-3 left-3 px-2.5 py-1 rounded-sm bg-citron text-on-citron inline-flex items-center gap-1">
+          <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">Save ₦14,000 · 40%</span>
+        </span>
+      </div>
+
+      <!-- Merchant & Entitlement Title -->
+      <section class="flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 text-dark-on-surface-variant">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface">Form Studio, Lekki</span>
+            <span class="material-symbols-outlined text-[18px] text-dark-primary" aria-hidden="true">verified</span>
+          </div>
+          <span class="px-2.5 py-1 rounded-sm bg-dark-primary-container text-dark-on-primary-container inline-flex items-center gap-1">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">verified_user</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Verified merchant</span>
+          </span>
+        </div>
+
+        <h1 data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-dark-on-surface">
+          7 gym sessions remaining
+        </h1>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface-variant">
+          Valid for 12 more days · Expires 17 Dec
+        </p>
+      </section>
+
+      <!-- Value Breakdown -->
+      <section aria-label="Price and savings breakdown" class="rounded-lg bg-dark-surface-container-low border border-dark-outline-variant shadow-[inset_0_1px_0_0_rgba(244,240,230,0.06)] p-4 flex flex-col gap-3">
+        <div class="flex items-baseline justify-between">
+          <span data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface-variant">Asking price</span>
+          <span data-design-text-token="headline-md" class="font-headline text-headline-md text-dark-on-surface tabular-nums">₦21,000</span>
+        </div>
+        <div class="flex items-baseline justify-between">
+          <span data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface-variant">Original remaining value</span>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface-variant line-through tabular-nums">₦35,000</span>
+        </div>
+        <div class="pt-2.5 border-t border-dark-outline-variant flex items-center justify-between">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-dark-tertiary">Your savings (₦3,000 / session)</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-dark-tertiary tabular-nums">₦14,000 · 40%</span>
+        </div>
+      </section>
+
+      <!-- Location & Essential Terms -->
+      <section aria-label="Location and terms" class="rounded-lg bg-dark-surface-container border border-dark-outline-variant p-4 flex flex-col gap-3">
+        <div class="flex items-start gap-3">
+          <span class="material-symbols-outlined text-[20px] text-dark-primary mt-0.5" aria-hidden="true">location_on</span>
+          <div>
+            <h2 data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface">14 Admiralty Way, Lekki Phase 1</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-dark-on-surface-variant mt-0.5">Access to strength floor, reformer pilates &amp; showers.</p>
+          </div>
+        </div>
+        <div class="flex items-start gap-3 pt-2.5 border-t border-dark-outline-variant">
+          <span class="material-symbols-outlined text-[20px] text-dark-primary mt-0.5" aria-hidden="true">info</span>
+          <div>
+            <h2 data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface">Terms before you buy</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-dark-on-surface-variant mt-0.5 text-pretty">
+              Valid Monday–Saturday, 6:00 AM–8:00 PM. Unused sessions cannot be extended past 17 Dec. Show QR at reception to check in.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Seller Note -->
+      <section aria-label="Seller note" class="rounded-lg bg-dark-surface-container-low border border-dark-outline-variant p-4 flex flex-col gap-1.5">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-dark-on-surface-variant">Listed by Tunde A. · Demo seller</span>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface text-pretty">
+          “Travelling to Abuja for three weeks, so I am passing on my remaining 7 sessions.”
+        </p>
+      </section>
+    </main>
+
+    <!-- Persistent Purchase Dock -->
+    <footer class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-dark-surface-container-low border-t border-dark-outline-variant px-page-margin pt-3 pb-6 z-20 flex flex-col gap-2">
+      <!-- COMPONENT: button-primary -->
+      <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full min-h-[48px] px-6 py-3 rounded-full bg-dark-primary text-dark-on-primary inline-flex items-center justify-center gap-2 transition-transform duration-press-feedback ease-press-feedback active:scale-[0.98]">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg tabular-nums">Buy pass · ₦21,000</span>
+      </button>
+      <span data-design-text-token="body-sm" class="font-body text-body-sm text-dark-on-surface-variant text-center">
+        Demo preview · No real payment is processed
+      </span>
+    </footer>
+
+  </div>
+
+
+</body></html>

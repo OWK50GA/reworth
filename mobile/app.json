@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "Reworth",
+    "slug": "reworth",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "reworth",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.reworth.mobile",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.reworth.mobile",
+      "predictiveBackGestureEnabled": true
+    },
+    "web": {
+      "output": "static",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F7F3E9",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 96,
+          "dark": {
+            "backgroundColor": "#0B130F",
+            "image": "./assets/images/splash-dark.png"
+          }
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
