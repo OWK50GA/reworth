@@ -67,6 +67,19 @@ credential revocation, cancellation before/after receipt, and unpaid expiry.
 
 **Done when:** competing reservations and duplicate retries are safe.
 
+Storage-port adapter implemented and validated (2026-12-08):
+`PostgresStore` implements `EntitlementStore` and `CredentialStore`, with
+entitlements, reservation trades, credentials, redemptions, and transfer outbox
+records. Six live PostgreSQL tests passed, including concurrency and rollback.
+See [PostgreSQL adapter notes](postgres-adapter.md) for contracts and rerun steps.
+
+Outstanding from this phase's original schema list: listings/prices and payment
+persistence. These require application contracts beyond the existing Phase 2
+ports; the reservation trade schema will also need the later payment workflow.
+The storage adapter is complete for the current ports, not the entire original
+Phase 3 schema list.
+
+
 ## Phase 4: Fiber adapter
 
 - Implement the `PaymentRail` port over Fiber JSON-RPC.
