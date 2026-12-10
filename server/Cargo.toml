@@ -8,6 +8,7 @@ default = ["swagger-ui"]
 swagger-ui = ["dep:utoipa-swagger-ui"]
 
 [dependencies]
+ring = "0.17.14"
 rayon = "1.12.0"
 spade = "2.15.1"
 uuid = { version = "1.29.3", features = ["v4", "serde"] }

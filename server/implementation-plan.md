@@ -88,6 +88,19 @@ Phase 3 schema list.
 
 **Done when:** the adapter passes contract tests against a fake RPC and the verified Fiber testnet flow.
 
+Implementation and contract tests complete (2026-12-08): `FiberPaymentRail`
+implements hold-invoice creation, status lookup, settlement and cancellation.
+Migration `0003_fiber_payments.sql` adds durable payment intents and monotonic
+invoice observations, addressing the recipient-payment persistence portion
+previously outstanding in Phase 3. Five fake-Fiber HTTP tests with real
+PostgreSQL passed, including transport timeout recovery. Six storage tests and
+15 library/memory tests also passed. See [Fiber adapter notes](fiber-adapter.md).
+
+Still required for full Phase 4 validation: a real payment using this new SHA256
+adapter against funded Fiber nodes. Prior research experiments are not a test
+of this adapter. Service wiring, secret-file loading and reconciliation workers
+remain separate application work.
+
 ## Phase 5: trade application service
 
 - Reserve entitlement and snapshot price.

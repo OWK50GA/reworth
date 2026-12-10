@@ -102,7 +102,9 @@ pub trait PaymentRail: Send + Sync {
     async fn create_invoice(&self, request: InvoiceRequest) -> PortResult<Invoice>;
     /// Observations may skip intermediate states. Errors must not mean unpaid.
     async fn invoice(&self, id: PaymentId) -> PortResult<Invoice>;
-    /// Settle held funds. Settlement secrets remain internal to the adapter.
+    /// Request settlement of held funds and return the observed status. An
+    /// acknowledgement can still yield Received; only Settled confirms payment.
+    /// Settlement secrets remain internal to the adapter.
     async fn settle(&self, id: PaymentId) -> PortResult<Invoice>;
     /// Cancellation is not a refund and must fail after settlement.
     async fn cancel(&self, id: PaymentId) -> PortResult<Invoice>;
