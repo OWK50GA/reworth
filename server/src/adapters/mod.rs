@@ -4,3 +4,5 @@ pub mod memory;
 pub mod postgres;
 
 pub mod fiber;
+
+pub mod postgres_trade;

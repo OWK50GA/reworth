@@ -101,7 +101,7 @@ adapter against funded Fiber nodes. Prior research experiments are not a test
 of this adapter. Service wiring, secret-file loading and reconciliation workers
 remain separate application work.
 
-## Phase 5: trade application service
+## Phase 5: trade application service — implemented; live integration pending
 
 - Reserve entitlement and snapshot price.
 - Create payment intent through the outbox.
@@ -111,6 +111,27 @@ remain separate application work.
 - Recover unresolved trades after restart.
 
 **Done when:** crash, timeout, duplicate event, cancellation, and double-purchase tests pass.
+
+Implemented on 2026-12-10 in `src/trade.rs`,
+`src/adapters/postgres_trade.rs`, and migration `0004_trade_workflow.sql`.
+Listing creation, immutable price snapshots, reservation and durable payment
+work now commit together. A leased polling worker reconciles payment state,
+records a single settlement/cancellation decision, and completes ownership,
+credential rotation and workflow/outbox updates atomically. Low-level storage
+release/transfer methods reject managed workflow trades.
+
+Validation: 12 workflow tests using real PostgreSQL and simulated payments
+passed, alongside six PostgreSQL adapter tests, five fake-Fiber HTTP contract
+tests, and 15 library/memory tests (38 total). Crash points, unknown responses,
+cancellation races, stale workers, competing buyers and rollback are covered.
+See [Trade service notes](trade-service.md) for composition and rerun steps.
+
+This also implements the listings/price snapshot portion left open in Phase 3.
+The application service and worker are exported but are not started in main;
+authenticated HTTP handlers, startup secret loading and composition remain
+integration work. Phase 4's real Fiber payment validation is still pending and
+is required before claiming the full flow works with real payments.
+
 
 ## Phase 6: HTTP API
 
@@ -122,7 +143,7 @@ remain separate application work.
 
 ## Phase 7: operational hardening
 
-- Add polling/reconciliation worker.
+- Harden the Phase 5 polling/reconciliation worker with operational backoff, monitoring and deployment configuration.
 - Add structured audit events and redacted logs.
 - Add metrics for payment latency, failures, and unresolved trades.
 - Add deployment configuration and a reproducible local runbook.

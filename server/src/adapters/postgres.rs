@@ -14,7 +14,7 @@ pub struct PostgresStore {
     pool: PgPool,
 }
 
-fn db_error(error: sqlx::Error) -> PortError {
+pub(super) fn db_error(error: sqlx::Error) -> PortError {
     if let sqlx::Error::Database(ref db) = error {
         if db.is_unique_violation() || matches!(db.code().as_deref(), Some("40001" | "40P01")) {
             return PortError::Conflict;
@@ -103,7 +103,7 @@ impl From<CredentialRow> for Credential {
 
 const ENTITLEMENT: &str = "SELECT e.id, e.owner_id, e.status, e.reservation_id, t.seller_id, t.buyer_id FROM entitlements e LEFT JOIN trades t ON t.id = e.reservation_id WHERE e.id = $1";
 
-async fn lock_entitlement(
+pub(super) async fn lock_entitlement(
     connection: &mut PgConnection,
     id: EntitlementId,
 ) -> PortResult<Entitlement> {
@@ -227,6 +227,17 @@ impl EntitlementStore for PostgresStore {
     async fn release(&self, request: Reservation) -> PortResult<()> {
         let mut tx = self.pool.begin().await.map_err(db_error)?;
         let current = lock_entitlement(&mut tx, request.entitlement_id).await?;
+        // Managed purchases must use the workflow transaction so a low-level
+        // caller cannot release or transfer around its payment decision.
+        let managed: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM trade_workflows WHERE trade_id = $1)")
+                .bind(request.trade_id.0)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(db_error)?;
+        if managed {
+            return Err(PortError::Conflict);
+        }
         let old = trade(&mut tx, request).await?.ok_or(PortError::Conflict)?;
         if old.status == "released" {
             tx.commit().await.map_err(db_error)?;
@@ -254,6 +265,17 @@ impl EntitlementStore for PostgresStore {
     async fn complete_transfer(&self, request: Reservation) -> PortResult<Credential> {
         let mut tx = self.pool.begin().await.map_err(db_error)?;
         let current = lock_entitlement(&mut tx, request.entitlement_id).await?;
+        // Managed purchases must use the workflow transaction so a low-level
+        // caller cannot release or transfer around its payment decision.
+        let managed: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM trade_workflows WHERE trade_id = $1)")
+                .bind(request.trade_id.0)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(db_error)?;
+        if managed {
+            return Err(PortError::Conflict);
+        }
         let old = trade(&mut tx, request).await?.ok_or(PortError::Conflict)?;
         if old.status == "completed" {
             let credential = Credential {
