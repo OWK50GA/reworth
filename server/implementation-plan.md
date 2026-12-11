@@ -135,6 +135,27 @@ is required before claiming the full flow works with real payments.
 
 ## Phase 6: HTTP API
 
+### Step 1: accounts and authentication — implemented (2026-12-10)
+
+- Users migration and replaceable `AccountStore` with PostgreSQL implementation.
+- Argon2id password hashing and 15-minute HS256 access tokens.
+- Authenticated-user extractor that verifies token claims and enabled accounts.
+- Mounted register/login/me routes, OpenAPI, input limits and auth rate category.
+- Existing `JWT_ACCESS_SECRET` now requires at least 32 bytes; documented in `.env.example`.
+- Six authentication tests passed; full regression suite: 44 passed.
+
+See [Authentication API notes](authentication.md). Email verification, password
+reset, refresh tokens and session revocation remain deferred. No merchant roles
+or separate seller/buyer account types were added.
+
+Remaining steps:
+2. Wire the trade service, Fiber secrets, worker and shutdown into startup.
+3. Add entitlement/listing endpoints and repository read/pagination methods.
+4. Add purchase/status/cancellation endpoints with authenticated identities.
+5. Implement authorized customer-facing credential redemption.
+6. Complete API integration tests and documentation, including live Fiber validation.
+
+
 - Add listing, trade, payment-status, and redemption endpoints.
 - Keep handlers thin: parse input, call application service, map result.
 - Preserve idempotency and authorization at the service boundary.

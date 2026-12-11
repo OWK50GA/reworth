@@ -9,6 +9,7 @@ use crate::config::Config;
 #[derive(Clone)]
 pub struct AppState {
     pub config: Arc<Config>,
+    pub auth: Arc<crate::auth::AuthService>,
     pub db: PgPool,
     pub redis: redis::aio::ConnectionManager,
     // pub storage: Arc<dyn ObjectStore>,
@@ -21,12 +22,26 @@ impl AppState {
         db: PgPool,
         redis: ConnectionManager,
         // storage: Arc<dyn ObjectStore>,
-    ) -> Self {
-        Self {
+    ) -> crate::error::HttpResult<Self> {
+        let auth = Arc::new(
+            crate::auth::AuthService::new(
+                Arc::new(crate::adapters::postgres_accounts::PostgresAccountStore::new(db.clone())),
+                config.jwt_access_secret.as_bytes(),
+            )
+            .map_err(|error| crate::error::AppError::Config(error.to_string()))?,
+        );
+        Ok(Self {
+            auth,
             config: Arc::new(config),
             db,
             redis,
             // storage,
-        }
+        })
+    }
+}
+
+impl axum::extract::FromRef<AppState> for Arc<crate::auth::AuthService> {
+    fn from_ref(state: &AppState) -> Self {
+        state.auth.clone()
     }
 }

@@ -138,6 +138,9 @@ impl Config {
         let redis_default_ttl = optional_parse("REDIS_DEFAULT_TTL", 900_u64)?;
 
         let jwt_access_secret = required("JWT_ACCESS_SECRET")?;
+        if jwt_access_secret.len() < 32 {
+            return Err(AppError::Config("JWT_ACCESS_SECRET must contain at least 32 bytes".into()));
+        }
 
         let fiber_rpc_url = optional_parse("FIBER_RPC_URL", "http://127.0.0.1:8227".to_string())?;
         let fiber_currency = optional_parse("FIBER_CURRENCY", "Fibt".to_string())?;

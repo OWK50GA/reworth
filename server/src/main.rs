@@ -16,7 +16,7 @@ async fn main() -> HttpResult<()> {
     cache::ping(&mut redis).await?;
 
     let port = config.port;
-    let state = AppState::new(config, pool.clone(), redis);
+    let state = AppState::new(config, pool.clone(), redis)?;
     let app = build_app(state)?;
 
     let listener = TcpListener::bind(("0.0.0.0", port)).await?;

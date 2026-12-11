@@ -17,6 +17,7 @@ use redis::AsyncCommands;
 #[derive(Debug, Clone, Copy)]
 enum RateCategory {
     Other,
+    Auth,
     Ai,
     Render,
     ImageUpload,
@@ -29,6 +30,7 @@ impl RateCategory {
             Self::Render => 20,
             Self::ImageUpload => 10,
             Self::Other => 100,
+            Self::Auth => 10,
         }
     }
 
@@ -38,6 +40,7 @@ impl RateCategory {
             Self::Render => "render",
             Self::ImageUpload => "image_upload",
             Self::Other => "other",
+            Self::Auth => "auth",
         }
     }
 }
@@ -79,7 +82,9 @@ pub async fn rate_limit(
 }
 
 fn classify(path: &str) -> RateCategory {
-    if path.starts_with("/api/v1/ai/") {
+    if matches!(path, "/v1/auth/register" | "/v1/auth/login") {
+        RateCategory::Auth
+    } else if path.starts_with("/api/v1/ai/") {
         RateCategory::Ai
     } else if path.starts_with("/api/v1/render/") {
         RateCategory::Render

@@ -14,3 +14,5 @@ pub mod ports;
 pub mod adapters;
 
 pub mod trade;
+
+pub mod auth;

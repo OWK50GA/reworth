@@ -7,3 +7,5 @@ pub mod health;
 pub fn health_routers() -> Router<AppState> {
     Router::new().route("/", get(health))
 }
+
+pub mod auth;

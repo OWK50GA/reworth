@@ -29,15 +29,15 @@ impl Modify for SecurityAddon {
     ),
     modifiers(&SecurityAddon),
     paths(
-
+        crate::handlers::auth::register,
+        crate::handlers::auth::login,
+        crate::handlers::auth::me
     ),
     components(
-        schemas(
-
-        )
+        schemas(crate::handlers::auth::Credentials, crate::auth::Session, crate::auth::User)
     ),
     tags(
-        ()
+        (name = "Accounts", description = "Account registration and authentication")
     )
 )]
 pub struct ApiDoc;
