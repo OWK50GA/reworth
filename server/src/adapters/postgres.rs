@@ -390,4 +390,55 @@ impl CredentialStore for PostgresStore {
         tx.commit().await.map_err(db_error)?;
         Ok(())
     }
+
+    async fn redeem_entitlement(
+        &self,
+        entitlement_id: EntitlementId,
+        owner_id: Uuid,
+    ) -> PortResult<()> {
+        let mut tx = self.pool.begin().await.map_err(db_error)?;
+        let current = lock_entitlement(&mut tx, entitlement_id).await?;
+        if current.owner_id != owner_id
+            || !matches!(
+                current.status,
+                EntitlementStatus::Available | EntitlementStatus::Sold
+            )
+        {
+            return if current.owner_id != owner_id {
+                Err(PortError::Forbidden)
+            } else {
+                Err(PortError::Conflict)
+            };
+        }
+        let credential = sqlx::query_as::<_, CredentialRow>(
+            "SELECT id, entitlement_id, owner_id, active FROM credentials WHERE entitlement_id = $1 AND owner_id = $2 AND active FOR UPDATE",
+        )
+        .bind(entitlement_id.0)
+        .bind(owner_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_error)?
+        .ok_or(PortError::Conflict)?;
+        sqlx::query("UPDATE credentials SET active = false WHERE id = $1")
+            .bind(credential.id)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+        sqlx::query("UPDATE entitlements SET status = 'redeemed' WHERE id = $1")
+            .bind(entitlement_id.0)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+        sqlx::query(
+            "INSERT INTO redemptions (credential_id, entitlement_id, owner_id) VALUES ($1, $2, $3)",
+        )
+        .bind(credential.id)
+        .bind(entitlement_id.0)
+        .bind(owner_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        tx.commit().await.map_err(db_error)?;
+        Ok(())
+    }
 }

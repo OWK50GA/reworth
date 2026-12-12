@@ -259,6 +259,7 @@ pub fn router<S>(state: MarketplaceState) -> Router<S> {
         .route("/v1/trades", post(create_trade))
         .route("/v1/trades/{id}", get(trade))
         .route("/v1/trades/{id}/cancel", post(cancel_trade))
+        .route("/v1/entitlements/{id}/redeem", post(redeem))
         .layer(DefaultBodyLimit::max(8192))
         .with_state(state)
 }
@@ -412,4 +413,25 @@ pub async fn cancel_trade(
         StatusCode::ACCEPTED
     };
     Ok(response(status, trade_response(result, user.id)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/v1/entitlements/{id}/redeem",
+    params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Entitlement redeemed", body = EntitlementResponse), (status = 401, description = "Authentication required"), (status = 403, body = ApiErrorBody), (status = 404, body = ApiErrorBody), (status = 409, body = ApiErrorBody)),
+    security(("bearerAuth"=[])), tag = "Marketplace"
+)]
+pub async fn redeem(
+    AuthenticatedUser(user): AuthenticatedUser,
+    State(state): State<MarketplaceState>,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, ApiError> {
+    let id = EntitlementId(path(id)?);
+    state.service.redeem(id, user.id).await?;
+    let entitlement = state.service.entitlement(id, user.id).await?;
+    Ok(response(
+        StatusCode::OK,
+        EntitlementResponse::from(entitlement),
+    ))
 }

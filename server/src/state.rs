@@ -33,11 +33,12 @@ impl AppState {
             )
             .map_err(|error| crate::error::AppError::Config(error.to_string()))?,
         );
-        let marketplace = Arc::new(crate::marketplace::MarketplaceService::new(
+        let marketplace = Arc::new(crate::marketplace::MarketplaceService::with_credentials(
             Arc::new(
                 crate::adapters::postgres_marketplace::PostgresMarketplaceRead::new(db.clone()),
             ),
             trades.clone(),
+            Arc::new(crate::adapters::postgres::PostgresStore::new(db.clone())),
         ));
         Ok(Self {
             marketplace,

@@ -118,9 +118,10 @@ impl Fixture {
             )
             .unwrap(),
         );
-        let marketplace = Arc::new(MarketplaceService::new(
+        let marketplace = Arc::new(MarketplaceService::with_credentials(
             Arc::new(PostgresMarketplaceRead::new(db.pool.clone())),
             service.clone(),
+            Arc::new(PostgresStore::new(db.pool.clone())),
         ));
         let app = router(MarketplaceState {
             auth,
@@ -732,6 +733,38 @@ async fn unknown_payment_outcomes_are_visible_without_releasing_or_inviting_paym
 }
 
 #[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL; HTTP workflow with simulated payments"]
+async fn redemption_is_owner_only_atomic_and_single_use() {
+    let f = Fixture::new().await;
+    let (_, credential, _) = f.listed().await;
+    let path = format!("/v1/entitlements/{}/redeem", credential.entitlement_id.0);
+    assert_eq!(
+        f.send("POST", &path, Some(&f.other), None, None)
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+    let redeemed = f.send("POST", &path, Some(&f.seller), None, None).await;
+    assert_eq!(redeemed.status, StatusCode::OK);
+    assert_eq!(redeemed.body["status"], "redeemed");
+    assert_eq!(
+        f.send("POST", &path, Some(&f.seller), None, None)
+            .await
+            .status,
+        StatusCode::CONFLICT
+    );
+    assert!(!f.db.store().credential(credential.id).await.unwrap().active);
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM redemptions WHERE entitlement_id = $1")
+            .bind(credential.entitlement_id.0)
+            .fetch_one(&f.db.pool)
+            .await
+            .unwrap();
+    assert_eq!(count, 1);
+    f.finish().await;
+}
+
+#[tokio::test]
 #[ignore = "requires TEST_DATABASE_URL"]
 async fn unavailable_database_returns_json_503_without_internal_details() {
     let f = Fixture::new().await;
@@ -750,6 +783,7 @@ fn openapi_documents_public_browse_and_protected_commands() {
     for path in [
         "/v1/me/entitlements",
         "/v1/entitlements/{id}",
+        "/v1/entitlements/{id}/redeem",
         "/v1/listings",
         "/v1/listings/{id}",
         "/v1/trades",

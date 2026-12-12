@@ -174,6 +174,18 @@ error codes, access rules, and rerun instructions. These routes do not provide
 entitlement provisioning, merchant verification or redemption bearer codes.
 
 Remaining steps:
+
+### Step 5: controlled redemption — implemented (2026-12-12)
+
+- Added authenticated owner-only `POST /v1/entitlements/{id}/redeem`.
+- Added atomic `CredentialStore::redeem_entitlement` to memory and PostgreSQL adapters.
+- Reused the existing credentials/redemptions tables; no migration was required.
+- Added OpenAPI documentation and wrong-owner/single-use integration coverage.
+- Full suite: 62 tests passed with real PostgreSQL and simulated/fake payments.
+
+See [Redemption API notes](redemption-api.md). Merchant operator redemption,
+external provider verification, and customer-facing bearer credentials remain
+deferred until a merchant authorization/integration contract is defined.
 5. Implement authorized customer-facing credential redemption.
 6. Complete API integration tests and documentation, including live Fiber validation.
 

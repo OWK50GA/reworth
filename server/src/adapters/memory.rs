@@ -205,6 +205,26 @@ impl CredentialStore for MemoryStore {
             .active = false;
         Ok(())
     }
+
+    async fn redeem_entitlement(
+        &self,
+        entitlement_id: EntitlementId,
+        owner_id: Uuid,
+    ) -> PortResult<()> {
+        let state = self.0.lock().await;
+        let credential = state
+            .credentials
+            .values()
+            .find(|credential| {
+                credential.entitlement_id == entitlement_id
+                    && credential.owner_id == owner_id
+                    && credential.active
+            })
+            .map(|credential| credential.id)
+            .ok_or(PortError::NotFound)?;
+        drop(state);
+        self.redeem(credential, owner_id).await
+    }
 }
 
 #[derive(Clone, Default)]

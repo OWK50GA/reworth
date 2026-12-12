@@ -47,10 +47,26 @@ pub trait MarketplaceRead: Send + Sync {
 pub struct MarketplaceService {
     reads: Arc<dyn MarketplaceRead>,
     trades: Arc<TradeService>,
+    credentials: Option<Arc<dyn CredentialStore>>,
 }
 impl MarketplaceService {
     pub fn new(reads: Arc<dyn MarketplaceRead>, trades: Arc<TradeService>) -> Self {
-        Self { reads, trades }
+        Self {
+            reads,
+            trades,
+            credentials: None,
+        }
+    }
+    pub fn with_credentials(
+        reads: Arc<dyn MarketplaceRead>,
+        trades: Arc<TradeService>,
+        credentials: Arc<dyn CredentialStore>,
+    ) -> Self {
+        Self {
+            reads,
+            trades,
+            credentials: Some(credentials),
+        }
     }
     pub async fn entitlements(
         &self,
@@ -87,5 +103,12 @@ impl MarketplaceService {
     }
     pub async fn cancel(&self, id: TradeId, actor: Uuid) -> PortResult<PurchaseState> {
         self.trades.cancel(id, actor).await
+    }
+    pub async fn redeem(&self, id: EntitlementId, owner: Uuid) -> PortResult<()> {
+        self.credentials
+            .as_ref()
+            .ok_or(PortError::Unavailable)?
+            .redeem_entitlement(id, owner)
+            .await
     }
 }

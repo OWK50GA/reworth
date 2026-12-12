@@ -65,6 +65,10 @@ pub trait CredentialStore: Send + Sync {
     /// Internal operation after caller authorization, not a public redemption API.
     /// Atomically consume a credential and mark its entitlement redeemed.
     async fn redeem(&self, id: Uuid, owner_id: Uuid) -> PortResult<()>;
+    /// Consume the active credential belonging to this entitlement and owner.
+    /// Implementations must revoke the credential and record redemption atomically.
+    async fn redeem_entitlement(&self, entitlement_id: EntitlementId, owner_id: Uuid)
+        -> PortResult<()>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

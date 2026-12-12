@@ -40,6 +40,7 @@ impl Modify for SecurityAddon {
         crate::handlers::marketplace::create_trade,
         crate::handlers::marketplace::trade,
         crate::handlers::marketplace::cancel_trade
+        ,crate::handlers::marketplace::redeem
     ),
     components(
         schemas(crate::handlers::auth::Credentials, crate::auth::Session, crate::auth::User,

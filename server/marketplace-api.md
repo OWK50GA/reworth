@@ -14,6 +14,7 @@ existing trade service/worker. PostgreSQL read queries implement the separate
 | POST | `/v1/trades` | Authenticated buyer |
 | GET | `/v1/trades/{id}` | Buyer or seller |
 | POST | `/v1/trades/{id}/cancel` | Buyer only |
+| POST | `/v1/entitlements/{id}/redeem` | Current owner only |
 
 Bearer authentication is the same as `/v1/me`. The server obtains buyer/seller
 IDs from the token and current account, not the request body. Unknown JSON
