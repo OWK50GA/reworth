@@ -83,6 +83,24 @@ impl FiberPaymentRail {
         })
     }
 
+    /// Startup read-only check: fail before workers run with a different key or
+    /// node endpoint. No secrets or payment identifiers are logged.
+    pub async fn verify_persisted_bindings(&self) -> PortResult<()> {
+        use futures_util::TryStreamExt;
+        let mut rows = sqlx::query_as::<_, (Uuid, String, String)>(
+            "SELECT id, payment_hash, rpc_url FROM fiber_payments",
+        )
+        .fetch(&self.pool);
+        while let Some((id, hash, endpoint)) =
+            rows.try_next().await.map_err(|_| PortError::Unavailable)?
+        {
+            if hash != self.payment_hash(id) || endpoint != self.options.rpc_url {
+                return Err(PortError::Conflict);
+            }
+        }
+        Ok(())
+    }
+
     fn preimage(&self, id: Uuid) -> hmac::Tag {
         let mut input = b"reworth/fiber/hold-preimage/v1\0".to_vec();
         input.extend_from_slice(id.as_bytes());

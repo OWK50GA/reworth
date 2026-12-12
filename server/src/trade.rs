@@ -191,11 +191,13 @@ impl TradeService {
             return Err(PortError::Conflict);
         }
         let mut interval = tokio::time::interval(poll_interval);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             if *shutdown.borrow() {
                 return Ok(());
             }
             tokio::select! {
+                biased;
                 result = shutdown.changed() => {
                     if result.is_err() || *shutdown.borrow() { return Ok(()); }
                 }

@@ -47,6 +47,11 @@ pub struct Config {
     pub jwt_access_secret: String,
 
     pub fiber_rpc_url: String,
+    pub fiber_settlement_key_file: String,
+    pub fiber_auth_token_file: Option<String>,
+    pub fiber_rpc_timeout_seconds: u64,
+    pub worker_lease_seconds: u64,
+    pub worker_shutdown_timeout_seconds: u64,
     pub fiber_currency: String,
     pub fiber_invoice_expiry_seconds: u64,
     pub fiber_final_expiry_delta_ms: u64,
@@ -84,6 +89,12 @@ impl fmt::Debug for Config {
             .field("redis_default_ttl", &self.redis_default_ttl)
             .field("jwt_access_secret", &"[REDACTED]")
             .field("fiber_rpc_url", &self.fiber_rpc_url)
+            .field("fiber_rpc_timeout_seconds", &self.fiber_rpc_timeout_seconds)
+            .field("worker_lease_seconds", &self.worker_lease_seconds)
+            .field(
+                "worker_shutdown_timeout_seconds",
+                &self.worker_shutdown_timeout_seconds,
+            )
             .field("fiber_currency", &self.fiber_currency)
             .field("fiber_poll_interval_ms", &self.fiber_poll_interval_ms)
             .field(
@@ -139,9 +150,20 @@ impl Config {
 
         let jwt_access_secret = required("JWT_ACCESS_SECRET")?;
         if jwt_access_secret.len() < 32 {
-            return Err(AppError::Config("JWT_ACCESS_SECRET must contain at least 32 bytes".into()));
+            return Err(AppError::Config(
+                "JWT_ACCESS_SECRET must contain at least 32 bytes".into(),
+            ));
         }
 
+        let fiber_settlement_key_file = optional_parse(
+            "FIBER_SETTLEMENT_KEY_FILE",
+            ".secrets/fiber_settlement_key".to_string(),
+        )?;
+        let fiber_auth_token_file = optional("FIBER_AUTH_TOKEN_FILE");
+        let fiber_rpc_timeout_seconds = optional_parse("FIBER_RPC_TIMEOUT_SECONDS", 10)?;
+        let worker_lease_seconds = optional_parse("WORKER_LEASE_SECONDS", 60)?;
+        let worker_shutdown_timeout_seconds =
+            optional_parse("WORKER_SHUTDOWN_TIMEOUT_SECONDS", 60)?;
         let fiber_rpc_url = optional_parse("FIBER_RPC_URL", "http://127.0.0.1:8227".to_string())?;
         let fiber_currency = optional_parse("FIBER_CURRENCY", "Fibt".to_string())?;
         let fiber_invoice_expiry_seconds = optional_parse("FIBER_INVOICE_EXPIRY_SECONDS", 600)?;
@@ -174,6 +196,11 @@ impl Config {
             redis_default_ttl,
             jwt_access_secret,
             fiber_rpc_url,
+            fiber_settlement_key_file,
+            fiber_auth_token_file,
+            fiber_rpc_timeout_seconds,
+            worker_lease_seconds,
+            worker_shutdown_timeout_seconds,
             fiber_currency,
             fiber_invoice_expiry_seconds,
             fiber_final_expiry_delta_ms,

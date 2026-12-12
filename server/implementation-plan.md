@@ -127,9 +127,8 @@ cancellation races, stale workers, competing buyers and rollback are covered.
 See [Trade service notes](trade-service.md) for composition and rerun steps.
 
 This also implements the listings/price snapshot portion left open in Phase 3.
-The application service and worker are exported but are not started in main;
-authenticated HTTP handlers, startup secret loading and composition remain
-integration work. Phase 4's real Fiber payment validation is still pending and
+The application service and worker are now composed in main by Phase 6 Step 2.
+Authenticated listing and purchase HTTP handlers remain integration work. Phase 4's real Fiber payment validation is still pending and
 is required before claiming the full flow works with real payments.
 
 
@@ -148,8 +147,19 @@ See [Authentication API notes](authentication.md). Email verification, password
 reset, refresh tokens and session revocation remain deferred. No merchant roles
 or separate seller/buyer account types were added.
 
+### Step 2: application wiring — implemented (2026-12-12)
+
+- Real Fiber adapter, PostgreSQL trade repository and TradeService composed at startup.
+- Dedicated settlement-key file and optional RPC auth-token file loaded without fallback generation.
+- Persisted payment hashes and node endpoint checked before workers start.
+- Trade service exposed in AppState; configurable workers start only after HTTP binds.
+- Supervised worker failures and bounded HTTP/worker shutdown with recoverable leases.
+- Six runtime unit tests and two composition/recovery tests added; all 52 tests passed.
+
+See [Startup and worker notes](startup.md) for required key provisioning,
+configuration and rerun instructions. Live funded-node validation remains pending.
+
 Remaining steps:
-2. Wire the trade service, Fiber secrets, worker and shutdown into startup.
 3. Add entitlement/listing endpoints and repository read/pagination methods.
 4. Add purchase/status/cancellation endpoints with authenticated identities.
 5. Implement authorized customer-facing credential redemption.

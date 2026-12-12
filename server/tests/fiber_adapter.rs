@@ -365,3 +365,186 @@ async fn transport_timeouts_reconcile_without_duplicate_creation() {
     );
     h.finish().await;
 }
+
+// Production composition tests: real PostgreSQL and a fake Fiber HTTP endpoint.
+struct RuntimeSecret(std::path::PathBuf);
+impl RuntimeSecret {
+    fn new(key: [u8; 32]) -> Self {
+        use std::io::Write;
+        let path = std::env::temp_dir().join(format!("reworth-runtime-key-{}", Uuid::new_v4()));
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        options
+            .open(&path)
+            .unwrap()
+            .write_all(hex::encode(key).as_bytes())
+            .unwrap();
+        Self(path)
+    }
+    fn load(&self) -> server::runtime::FiberSecrets {
+        server::runtime::FiberSecrets::load(&self.0, None).unwrap()
+    }
+}
+impl Drop for RuntimeSecret {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+fn runtime_settings(url: String) -> server::runtime::RuntimeSettings {
+    server::runtime::RuntimeSettings {
+        fiber: FiberOptions {
+            rpc_url: url,
+            currency: "Fibt".into(),
+            invoice_expiry_seconds: 600,
+            final_expiry_delta_ms: 57_600_000,
+            rpc_timeout: Duration::from_secs(2),
+        },
+        reservation_ttl: Duration::from_secs(300),
+        retry_after: Duration::from_millis(10),
+        poll_interval: Duration::from_millis(10),
+        lease: Duration::from_secs(30),
+        shutdown_timeout: Duration::from_secs(5),
+        concurrency: 2,
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL; fake Fiber, real runtime composition"]
+async fn runtime_refuses_changed_key_or_node_before_starting_workers() {
+    use server::runtime::TradeRuntime;
+    let h = Harness::new().await;
+    h.rail([7; 32]).create_invoice(request()).await.unwrap();
+    let calls = h.fake.lock().await.calls.len();
+    let good = RuntimeSecret::new([7; 32]);
+    let bad = RuntimeSecret::new([8; 32]);
+    assert!(
+        TradeRuntime::build(h.pool.clone(), runtime_settings(h.url.clone()), bad.load())
+            .await
+            .is_err()
+    );
+    assert!(
+        TradeRuntime::build(
+            h.pool.clone(),
+            runtime_settings(format!("{}/wrong", h.url)),
+            good.load()
+        )
+        .await
+        .is_err()
+    );
+    let runtime = TradeRuntime::build(h.pool.clone(), runtime_settings(h.url.clone()), good.load())
+        .await
+        .unwrap();
+    assert_eq!(h.fake.lock().await.calls.len(), calls); // constructors made no RPCs
+    drop(runtime);
+    h.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL; fake Fiber, real runtime workers"]
+async fn runtime_workers_resume_existing_purchase_and_stop_cleanly() {
+    use server::{
+        adapters::postgres::PostgresStore,
+        domain::EntitlementId,
+        runtime::TradeRuntime,
+        trade::{Listing, Purchase, PurchasePhase},
+    };
+    let h = Harness::new().await;
+    let key = RuntimeSecret::new([7; 32]);
+    let runtime = TradeRuntime::build(h.pool.clone(), runtime_settings(h.url.clone()), key.load())
+        .await
+        .unwrap();
+    let entitlement = EntitlementId(Uuid::new_v4());
+    let seller = Uuid::new_v4();
+    let buyer = Uuid::new_v4();
+    PostgresStore::new(h.pool.clone())
+        .create_available(entitlement, seller)
+        .await
+        .unwrap();
+    let listing = runtime
+        .service
+        .publish(Listing {
+            id: Uuid::new_v4(),
+            entitlement_id: entitlement,
+            seller_id: seller,
+            amount_shannons: 1_000_000.try_into().unwrap(),
+            expires_at: chrono::Utc::now() + chrono::Duration::hours(1),
+        })
+        .await
+        .unwrap();
+    let purchase = Purchase {
+        trade_id: TradeId(Uuid::new_v4()),
+        listing_id: listing.id,
+        buyer_id: buyer,
+        expected_amount_shannons: listing.amount_shannons,
+    };
+    runtime.service.purchase(purchase).await.unwrap();
+    let workers = runtime.start().unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if runtime
+                .service
+                .get(purchase.trade_id, buyer)
+                .await
+                .unwrap()
+                .phase
+                == PurchasePhase::WaitingPayment
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    workers.shutdown(Duration::from_secs(5)).await.unwrap();
+    drop(runtime);
+    h.status("Received").await;
+    let resumed = TradeRuntime::build(h.pool.clone(), runtime_settings(h.url.clone()), key.load())
+        .await
+        .unwrap();
+    let workers = resumed.start().unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if resumed
+                .service
+                .get(purchase.trade_id, buyer)
+                .await
+                .unwrap()
+                .phase
+                == PurchasePhase::Completed
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let stop = workers.subscribe();
+    workers.shutdown(Duration::from_secs(5)).await.unwrap();
+    assert!(*stop.borrow());
+    assert_eq!(
+        PostgresStore::new(h.pool.clone())
+            .get(entitlement)
+            .await
+            .unwrap()
+            .owner_id,
+        buyer
+    );
+    assert_eq!(
+        h.fake
+            .lock()
+            .await
+            .calls
+            .iter()
+            .filter(|call| call["method"] == "new_invoice")
+            .count(),
+        1
+    );
+    h.finish().await;
+}

@@ -107,10 +107,9 @@ honoring shutdown; payment adapters must have bounded request timeouts.
 
 Handlers must take seller/buyer IDs from authenticated context, not trust IDs
 from a request body. `get` permits only seller/buyer; `cancel` permits only the
-buyer. HTTP authentication and route mapping remain Phase 6. This phase exports
-the service/worker; it does not silently start live payment processing in main
-or use simulated payments in AppState. Secret loading and startup composition
-must be wired explicitly for the live validation/API integration.
+buyer. HTTP authentication and route mapping remain Phase 6. Phase 6 Step 2 now composes the service with the real Fiber adapter in main,
+loads its secrets, and supervises the workers. Starting the application resumes
+queued work. See [Startup notes](startup.md); no simulated rail is used in AppState.
 
 ## Validation results
 

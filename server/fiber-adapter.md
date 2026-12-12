@@ -3,8 +3,8 @@
 `src/adapters/fiber.rs` implements the recipient-side `PaymentRail` over real
 HTTP JSON-RPC. `0003_fiber_payments.sql` persists payment intents before RPC,
 invoice addresses, and monotonic invoice observations in PostgreSQL. Startup's
-existing migration runner picks up this migration. No HTTP endpoints or workers
-are added; service composition remains Phase 5.
+existing migration runner picks up this migration. The adapter itself adds no HTTP endpoints. Phase 5 provides the trade service;
+Phase 6 Step 2 wires it and its workers into startup. See [Startup notes](startup.md).
 
 ## Construction
 

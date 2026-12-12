@@ -10,6 +10,7 @@ use crate::config::Config;
 pub struct AppState {
     pub config: Arc<Config>,
     pub auth: Arc<crate::auth::AuthService>,
+    pub trades: Arc<crate::trade::TradeService>,
     pub db: PgPool,
     pub redis: redis::aio::ConnectionManager,
     // pub storage: Arc<dyn ObjectStore>,
@@ -21,6 +22,7 @@ impl AppState {
         config: Config,
         db: PgPool,
         redis: ConnectionManager,
+        trades: Arc<crate::trade::TradeService>,
         // storage: Arc<dyn ObjectStore>,
     ) -> crate::error::HttpResult<Self> {
         let auth = Arc::new(
@@ -32,6 +34,7 @@ impl AppState {
         );
         Ok(Self {
             auth,
+            trades,
             config: Arc::new(config),
             db,
             redis,
@@ -43,5 +46,11 @@ impl AppState {
 impl axum::extract::FromRef<AppState> for Arc<crate::auth::AuthService> {
     fn from_ref(state: &AppState) -> Self {
         state.auth.clone()
+    }
+}
+
+impl axum::extract::FromRef<AppState> for Arc<crate::trade::TradeService> {
+    fn from_ref(state: &AppState) -> Self {
+        state.trades.clone()
     }
 }
