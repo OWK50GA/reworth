@@ -189,6 +189,17 @@ deferred until a merchant authorization/integration contract is defined.
 5. Implement authorized customer-facing credential redemption.
 6. Complete API integration tests and documentation, including live Fiber validation.
 
+### Step 6: API verification and documentation — implemented (2026-12-12)
+
+- Added the server runbook with setup, startup, smoke-test, verification and scope instructions.
+- Added API references for authentication, marketplace/checkout, and redemption.
+- Added OpenAPI route/schema coverage and database-backed HTTP integration tests.
+- Added `.github/workflows/backend.yml` for Rust formatting and PostgreSQL-backed tests.
+- Added `.github/workflows/mobile.yml` for npm install, TypeScript, Expo lint and tests.
+
+CI verifies the documented contracts and simulated/fake payment paths. It does
+not claim live Fiber compatibility, EAS signing, or a production deployment.
+
 
 - Add listing, trade, payment-status, and redemption endpoints.
 - Keep handlers thin: parse input, call application service, map result.

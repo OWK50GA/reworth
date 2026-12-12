@@ -8,7 +8,12 @@ The product is built around a simple journey:
 
 **Discover → Purchase → Own → Resell or redeem**
 
-This repository currently contains the **mobile frontend foundation**, using fictional Nigerian merchants and sample prices in naira. Purchasing and redemption are simulated locally; real payments and ownership transfers are not connected. The Rust server is a placeholder.
+This repository contains the mobile frontend and a Rust/Axum backend foundation,
+using fictional Nigerian merchants and sample prices in naira. The mobile demo
+still uses local simulated purchases; the backend now has authenticated
+listing, checkout, cancellation and owner-controlled redemption routes. Live
+Fiber settlement and mobile-to-backend connection remain separate validation
+work.
 
 ## Contents
 
@@ -38,7 +43,10 @@ The Android-first app saves passes, listings, exchanges and preferences on the d
 - Quantity-based redemption, single-use ticket confirmation and membership presentation without reducing time validity.
 - Activity history and details, editable profile, appearance, merchant follows, and an in-app inbox for account activity and passes expiring within 48 hours.
 
-No real payments, accounts or merchant-valid redemption codes are involved. Authentication, transfers, interests, balances, push delivery and backend integration remain future work. The full scope is in [docs/REWORTH.md](docs/REWORTH.md).
+The mobile demo does not move money or issue merchant-valid redemption codes.
+The backend has accounts, transfers, recovery, and owner-controlled redemption,
+but merchant integrations, fiat funding, seller payouts, and live Fiber payment
+validation remain outstanding. The full scope is in [docs/REWORTH.md](docs/REWORTH.md).
 
 ## Technology
 
@@ -54,7 +62,7 @@ Versions below describe the current dependency declarations in [mobile/package.j
 | React Native Web        | `~0.21.4`            | Browser preview                                     |
 | ESLint with Expo config | See package manifest | Code checks                                         |
 | Node test runner        | Included with Node   | Marketplace logic checks                            |
-| Rust                    | Edition 2024         | Backend placeholder; no running API yet             |
+| Rust                    | Edition 2024         | Axum/PostgreSQL/Fiber backend                       |
 
 The frontend uses React hooks and React Native styling. There is no global state library, database, API client or authentication provider configured.
 

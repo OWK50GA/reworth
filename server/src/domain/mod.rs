@@ -69,10 +69,12 @@ impl EntitlementStatus {
                 | (Self::Sold, Self::Redeemed)
         );
 
-        valid.then_some(next).ok_or(DomainError::InvalidEntitlementTransition {
-            from: self,
-            to: next,
-        })
+        valid
+            .then_some(next)
+            .ok_or(DomainError::InvalidEntitlementTransition {
+                from: self,
+                to: next,
+            })
     }
 }
 
@@ -92,10 +94,12 @@ impl TradeStatus {
                 | (Self::Paid, Self::Completed)
         );
 
-        valid.then_some(next).ok_or(DomainError::InvalidTradeTransition {
-            from: self,
-            to: next,
-        })
+        valid
+            .then_some(next)
+            .ok_or(DomainError::InvalidTradeTransition {
+                from: self,
+                to: next,
+            })
     }
 }
 
@@ -116,10 +120,12 @@ impl PaymentStatus {
                 | (Self::Unknown, Self::Failed)
         );
 
-        valid.then_some(next).ok_or(DomainError::InvalidPaymentTransition {
-            from: self,
-            to: next,
-        })
+        valid
+            .then_some(next)
+            .ok_or(DomainError::InvalidPaymentTransition {
+                from: self,
+                to: next,
+            })
     }
 }
 
