@@ -37,6 +37,7 @@ pub struct Config {
     pub db_password: String,
     pub db_name: String,
     pub db_ssl: bool,
+    pub db_ca_cert_file: Option<String>,
     pub redis_host: String,
     pub redis_port: u16,
     pub redis_password: Option<String>,
@@ -77,6 +78,10 @@ impl fmt::Debug for Config {
             .field("db_password", &"[REDACTED]")
             .field("db_name", &self.db_name)
             .field("db_ssl", &self.db_ssl)
+            .field(
+                "db_ca_cert_file",
+                &self.db_ca_cert_file.as_ref().map(|_| "[CONFIGURED]"),
+            )
             .field("redis_host", &self.redis_host)
             .field("redis_port", &self.redis_port)
             .field(
@@ -134,6 +139,7 @@ impl Config {
         let db_password = required("DATABASE_PASSWORD")?;
         let db_name = required("DATABASE_NAME")?;
         let db_ssl = optional_parse("DATABASE_SSL", false)?;
+        let db_ca_cert_file = optional("DATABASE_CA_CERT_FILE");
 
         let redis_host = required("REDIS_HOST")?;
         let redis_port = optional_parse("REDIS_PORT", 6379)?;
@@ -187,6 +193,7 @@ impl Config {
             db_password,
             db_name,
             db_ssl,
+            db_ca_cert_file,
             redis_host,
             redis_port,
             redis_password,
@@ -215,7 +222,11 @@ impl Config {
     }
 
     pub fn postgres_url(&self) -> String {
-        let sslmode = if self.db_ssl { "require" } else { "disable" };
+        let sslmode = if self.db_ssl {
+            "verify-full"
+        } else {
+            "disable"
+        };
         format!(
             "postgres://{}:{}@{}:{}/{}?sslmode={sslmode}",
             self.db_user, self.db_password, self.db_host, self.db_port, self.db_name
@@ -224,17 +235,21 @@ impl Config {
 
     pub fn postgres_connection_options(&self) -> HttpResult<PgConnectOptions> {
         let ssl_mode = if self.db_ssl {
-            PgSslMode::Require
+            PgSslMode::VerifyFull
         } else {
             PgSslMode::Allow
         };
-        Ok(PgConnectOptions::new()
+        let mut options = PgConnectOptions::new()
             .host(&self.db_host)
             .port(self.db_port)
             .username(&self.db_user)
             .password(&self.db_password)
             .database(&self.db_name)
-            .ssl_mode(ssl_mode))
+            .ssl_mode(ssl_mode);
+        if let Some(ca_cert_file) = &self.db_ca_cert_file {
+            options = options.ssl_root_cert(ca_cert_file);
+        }
+        Ok(options)
     }
 
     pub fn redis_connection_info(&self) -> HttpResult<redis::ConnectionInfo> {

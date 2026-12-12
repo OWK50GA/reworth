@@ -312,7 +312,7 @@ impl TradeRepository for PostgresTradeRepository {
             return Err(PortError::Conflict);
         }
         let mut tx = self.pool.begin().await.map_err(db_error)?;
-        let id = sqlx::query_scalar::<_, Uuid>("SELECT c.trade_id FROM trade_workflows c JOIN outbox_events o ON o.trade_id = c.trade_id AND o.kind = 'reconcile_trade' AND o.published_at IS NULL WHERE c.phase NOT IN ('completed','cancelled') AND c.next_attempt_at <= clock_timestamp() AND (c.lease_until IS NULL OR c.lease_until <= clock_timestamp()) ORDER BY c.next_attempt_at, c.trade_id FOR UPDATE OF c SKIP LOCKED LIMIT 1")
+        let id = sqlx::query_scalar::<_, Uuid>("SELECT c.trade_id FROM trade_workflows c JOIN outbox_events o ON o.trade_id = c.trade_id AND o.kind = 'reconcile_trade' AND o.published_at IS NULL WHERE c.phase NOT IN ('completed','cancelled') AND c.next_attempt_at <= statement_timestamp() AND (c.lease_until IS NULL OR c.lease_until <= clock_timestamp()) ORDER BY c.next_attempt_at, c.trade_id FOR UPDATE OF c SKIP LOCKED LIMIT 1")
             .fetch_optional(&mut *tx).await.map_err(db_error)?;
         let Some(id) = id else {
             return Ok(None);

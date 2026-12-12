@@ -27,7 +27,11 @@ pub async fn increment_window(
         r#"
         local count = redis.call('INCR', KEYS[1])
         if count == 1 then
-            local expiry_set = redis.call('EXPIRE', KEYS[1], ARGV[1])
+            local expiry_set = redis.pcall('EXPIRE', KEYS[1], ARGV[1])
+            if type(expiry_set) == 'table' and expiry_set.err then
+                redis.call('DEL', KEYS[1])
+                return redis.error_reply(expiry_set.err)
+            end
             if expiry_set ~= 1 then
                 redis.call('DEL', KEYS[1])
                 return redis.error_reply('failed to set rate-limit expiry')

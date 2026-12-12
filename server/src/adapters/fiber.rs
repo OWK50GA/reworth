@@ -40,6 +40,7 @@ struct Intent {
 
 enum RpcError {
     Missing,
+    Rejected,
     Unavailable,
 }
 
@@ -144,7 +145,7 @@ impl FiberPaymentRail {
         }
         let response = request.send().await.map_err(|_| RpcError::Unavailable)?;
         if !response.status().is_success() {
-            return Err(RpcError::Unavailable);
+            return Err(RpcError::Rejected);
         }
         let response: Value = response.json().await.map_err(|_| RpcError::Unavailable)?;
         if response["id"] != id || response["jsonrpc"] != "2.0" {
@@ -159,7 +160,7 @@ impl FiberPaymentRail {
             {
                 return Err(RpcError::Missing);
             }
-            return Err(RpcError::Unavailable);
+            return Err(RpcError::Rejected);
         }
         response.get("result").cloned().ok_or(RpcError::Unavailable)
     }
@@ -227,7 +228,49 @@ impl FiberPaymentRail {
                 Ok(Some(invoice))
             }
             Err(RpcError::Missing) => Ok(None),
+            Err(RpcError::Rejected) => Err(PortError::Unavailable),
             Err(RpcError::Unavailable) => Err(PortError::Unavailable),
+        }
+    }
+
+    async fn create_invoice_locked(&self, request: InvoiceRequest) -> PortResult<Invoice> {
+        let intent = self.intent(request.payment_id).await.map_err(|error| {
+            if error == PortError::NotFound {
+                PortError::Conflict
+            } else {
+                error
+            }
+        })?;
+        if intent.trade_id != request.trade_id.0
+            || intent.amount_shannons != request.amount_shannons.to_string()
+        {
+            return Err(PortError::Conflict);
+        }
+        // Re-read after the advisory lock: another worker may have recorded the
+        // invoice while this worker was waiting.
+        if let Some(invoice) = self.lookup(&intent).await? {
+            return Ok(invoice);
+        }
+        if intent.invoice_address.is_some() {
+            return Err(PortError::Unavailable);
+        }
+        let result = self
+            .rpc("new_invoice", json!({
+                "amount":format!("0x{:x}", request.amount_shannons.get()),
+                "currency":intent.currency, "payment_hash":intent.payment_hash,
+                "hash_algorithm":"sha256", "expiry":format!("0x{:x}", intent.expiry_seconds),
+                "final_expiry_delta":format!("0x{:x}", intent.final_expiry_delta_ms), "allow_mpp":false
+            }))
+            .await;
+        // Readback wins over the RPC error because the node may have created the
+        // invoice before the response was lost.
+        match self.lookup(&intent).await? {
+            Some(invoice) => Ok(invoice),
+            None => match result {
+                Ok(_) => Err(PortError::Unavailable),
+                Err(RpcError::Rejected) => Err(PortError::Conflict),
+                Err(RpcError::Missing | RpcError::Unavailable) => Err(PortError::Unavailable),
+            },
         }
     }
 
@@ -285,41 +328,26 @@ impl PaymentRail for FiberPaymentRail {
             .bind(self.payment_hash(request.payment_id.0)).bind(&self.options.rpc_url).bind(&self.options.currency)
             .bind(self.options.invoice_expiry_seconds as i64).bind(self.options.final_expiry_delta_ms as i64)
             .execute(&self.pool).await.map_err(|_| PortError::Unavailable)?;
-        let intent = self.intent(request.payment_id).await.map_err(|e| {
-            if e == PortError::NotFound {
-                PortError::Conflict
-            } else {
-                e
-            }
-        })?;
-        if intent.trade_id != request.trade_id.0
-            || intent.amount_shannons != request.amount_shannons.to_string()
-        {
-            return Err(PortError::Conflict);
-        }
-        if let Some(invoice) = self.lookup(&intent).await? {
-            return Ok(invoice);
-        }
-        // A previously observed invoice disappearing is node data loss or a
-        // wrong endpoint, not permission to issue a replacement invoice.
-        if intent.invoice_address.is_some() {
+        let lock_key = request.payment_id.0.to_string();
+        let mut lock = self
+            .pool
+            .acquire()
+            .await
+            .map_err(|_| PortError::Unavailable)?;
+        sqlx::query("SELECT pg_advisory_lock(hashtextextended($1, 0))")
+            .bind(&lock_key)
+            .execute(&mut *lock)
+            .await
+            .map_err(|_| PortError::Unavailable)?;
+        let result = self.create_invoice_locked(request).await;
+        let unlock = sqlx::query("SELECT pg_advisory_unlock(hashtextextended($1, 0))")
+            .bind(&lock_key)
+            .execute(&mut *lock)
+            .await;
+        if unlock.is_err() && result.is_ok() {
             return Err(PortError::Unavailable);
         }
-        let result = self.rpc("new_invoice", json!({
-            "amount":format!("0x{:x}", request.amount_shannons.get()),
-            "currency":intent.currency, "payment_hash":intent.payment_hash,
-            "hash_algorithm":"sha256", "expiry":format!("0x{:x}", intent.expiry_seconds),
-            "final_expiry_delta":format!("0x{:x}", intent.final_expiry_delta_ms), "allow_mpp":false
-        })).await;
-        // Lookup also resolves duplicate-create races and lost responses.
-        let observed = self.lookup(&intent).await?;
-        match observed {
-            Some(invoice) => Ok(invoice),
-            None => {
-                let _ = result;
-                Err(PortError::Unavailable)
-            }
-        }
+        result
     }
     async fn invoice(&self, id: PaymentId) -> PortResult<Invoice> {
         let intent = self.intent(id).await?;
