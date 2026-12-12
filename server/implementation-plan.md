@@ -128,7 +128,7 @@ See [Trade service notes](trade-service.md) for composition and rerun steps.
 
 This also implements the listings/price snapshot portion left open in Phase 3.
 The application service and worker are now composed in main by Phase 6 Step 2.
-Authenticated listing and purchase HTTP handlers remain integration work. Phase 4's real Fiber payment validation is still pending and
+Authenticated listing and purchase HTTP handlers are now implemented in Phase 6 Steps 3–4. Phase 4's real Fiber payment validation is still pending and
 is required before claiming the full flow works with real payments.
 
 
@@ -159,9 +159,21 @@ or separate seller/buyer account types were added.
 See [Startup and worker notes](startup.md) for required key provisioning,
 configuration and rerun instructions. Live funded-node validation remains pending.
 
+### Steps 3–4: entitlement/listing and purchase HTTP APIs — implemented (2026-12-12)
+
+- Public available-listing browsing/detail and bounded UUID cursor pagination.
+- Owner-scoped entitlement collection/detail, with no reservation data exposure.
+- Listing creation and asynchronous checkout using authenticated identities and UUID idempotency keys.
+- Participant-scoped trade status, buyer-only payment instructions, and buyer-only cancellation requests.
+- PostgreSQL read port/adapter and pagination indexes; immutable price snapshots remain in the existing trade service.
+- OpenAPI routes and safe response DTOs; money is represented as decimal strings.
+- Nine marketplace API tests added; all 61 tests passed with real PostgreSQL and simulated/fake payment adapters.
+
+See [Marketplace API contract](marketplace-api.md) for request/response examples,
+error codes, access rules, and rerun instructions. These routes do not provide
+entitlement provisioning, merchant verification or redemption bearer codes.
+
 Remaining steps:
-3. Add entitlement/listing endpoints and repository read/pagination methods.
-4. Add purchase/status/cancellation endpoints with authenticated identities.
 5. Implement authorized customer-facing credential redemption.
 6. Complete API integration tests and documentation, including live Fiber validation.
 

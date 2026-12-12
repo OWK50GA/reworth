@@ -169,9 +169,6 @@ impl TradeRepository for PostgresTradeRepository {
             .ok_or(PortError::Conflict)?;
         let mut tx = self.pool.begin().await.map_err(db_error)?;
         let entitlement = lock_entitlement(&mut tx, listing.entitlement_id).await?;
-        if entitlement.owner_id != listing.seller_id {
-            return Err(PortError::Forbidden);
-        }
         if let Some(existing) = sqlx::query_as::<_, ListingRow>(LISTING)
             .bind(listing.id)
             .fetch_optional(&mut *tx)
@@ -183,6 +180,9 @@ impl TradeRepository for PostgresTradeRepository {
             }
             tx.commit().await.map_err(db_error)?;
             return Ok(listing);
+        }
+        if entitlement.owner_id != listing.seller_id {
+            return Err(PortError::Forbidden);
         }
         if entitlement.status != EntitlementStatus::Available {
             return Err(PortError::Conflict);

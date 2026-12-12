@@ -18,8 +18,9 @@ in-memory payment fallback and startup does not automatically generate secrets.
    exits together.
 
 The composition code lives in `src/runtime.rs`, with startup orchestration in
-`src/main.rs`. It does not add listing or purchase HTTP routes; those are the
-next steps. It also does not validate live Fiber liquidity or route availability.
+`src/main.rs`. Phase 6 Steps 3–4 now mount the listing and purchase HTTP routes;
+see [Marketplace API contract](marketplace-api.md). Startup does not validate live
+Fiber liquidity or route availability.
 Existing readiness checks still test PostgreSQL and Redis, not Fiber payments.
 
 ## Configuration and secrets

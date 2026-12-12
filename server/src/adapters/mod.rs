@@ -8,3 +8,5 @@ pub mod fiber;
 pub mod postgres_trade;
 
 pub mod postgres_accounts;
+
+pub mod postgres_marketplace;

@@ -31,13 +31,30 @@ impl Modify for SecurityAddon {
     paths(
         crate::handlers::auth::register,
         crate::handlers::auth::login,
-        crate::handlers::auth::me
+        crate::handlers::auth::me,
+        crate::handlers::marketplace::my_entitlements,
+        crate::handlers::marketplace::entitlement,
+        crate::handlers::marketplace::listings,
+        crate::handlers::marketplace::listing,
+        crate::handlers::marketplace::create_listing,
+        crate::handlers::marketplace::create_trade,
+        crate::handlers::marketplace::trade,
+        crate::handlers::marketplace::cancel_trade
     ),
     components(
-        schemas(crate::handlers::auth::Credentials, crate::auth::Session, crate::auth::User)
+        schemas(crate::handlers::auth::Credentials, crate::auth::Session, crate::auth::User,
+            crate::handlers::marketplace::CreateListing,
+            crate::handlers::marketplace::CreateTrade,
+            crate::handlers::marketplace::ListingResponse,
+            crate::handlers::marketplace::EntitlementResponse,
+            crate::handlers::marketplace::ListingsPage,
+            crate::handlers::marketplace::EntitlementsPage,
+            crate::handlers::marketplace::TradeResponse,
+            crate::handlers::marketplace::ApiErrorBody)
     ),
     tags(
-        (name = "Accounts", description = "Account registration and authentication")
+        (name = "Accounts", description = "Account registration and authentication"),
+        (name = "Marketplace", description = "Listings, ownership-scoped entitlements and asynchronous checkout")
     )
 )]
 pub struct ApiDoc;

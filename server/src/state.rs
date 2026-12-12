@@ -11,6 +11,7 @@ pub struct AppState {
     pub config: Arc<Config>,
     pub auth: Arc<crate::auth::AuthService>,
     pub trades: Arc<crate::trade::TradeService>,
+    pub marketplace: Arc<crate::marketplace::MarketplaceService>,
     pub db: PgPool,
     pub redis: redis::aio::ConnectionManager,
     // pub storage: Arc<dyn ObjectStore>,
@@ -32,7 +33,14 @@ impl AppState {
             )
             .map_err(|error| crate::error::AppError::Config(error.to_string()))?,
         );
+        let marketplace = Arc::new(crate::marketplace::MarketplaceService::new(
+            Arc::new(
+                crate::adapters::postgres_marketplace::PostgresMarketplaceRead::new(db.clone()),
+            ),
+            trades.clone(),
+        ));
         Ok(Self {
+            marketplace,
             auth,
             trades,
             config: Arc::new(config),
