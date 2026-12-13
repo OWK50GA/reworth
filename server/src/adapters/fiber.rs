@@ -4,7 +4,7 @@ use crate::{domain::TradeId, ports::*};
 use async_trait::async_trait;
 use ring::{digest, hmac};
 use serde_json::{Value, json};
-use sqlx::{FromRow, PgPool};
+use sqlx::{FromRow, PgConnection, PgPool};
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -124,6 +124,19 @@ impl FiberPaymentRail {
             .ok_or(PortError::NotFound)
     }
 
+    async fn intent_on_connection(
+        &self,
+        connection: &mut PgConnection,
+        id: PaymentId,
+    ) -> PortResult<Intent> {
+        sqlx::query_as::<_, Intent>("SELECT * FROM fiber_payments WHERE id = $1")
+            .bind(id.0)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(|_| PortError::Unavailable)?
+            .ok_or(PortError::NotFound)
+    }
+
     fn check_binding(&self, intent: &Intent) -> PortResult<()> {
         // Never create/settle with a different key or silently switch nodes.
         if intent.rpc_url != self.options.rpc_url
@@ -233,14 +246,49 @@ impl FiberPaymentRail {
         }
     }
 
-    async fn create_invoice_locked(&self, request: InvoiceRequest) -> PortResult<Invoice> {
-        let intent = self.intent(request.payment_id).await.map_err(|error| {
-            if error == PortError::NotFound {
-                PortError::Conflict
-            } else {
-                error
+    async fn lookup_on_connection(
+        &self,
+        connection: &mut PgConnection,
+        intent: &Intent,
+    ) -> Result<Option<Invoice>, PortError> {
+        self.check_binding(intent)?;
+        match self
+            .rpc("get_invoice", json!({"payment_hash":intent.payment_hash}))
+            .await
+        {
+            Ok(value) => {
+                let invoice = self.decode(intent, value.clone())?;
+                let status = value["status"].as_str().ok_or(PortError::Unavailable)?;
+                let updated = sqlx::query("UPDATE fiber_payments SET invoice_address = $2, last_status = $3 WHERE id = $1 AND (invoice_address IS NULL OR invoice_address = $2) AND (last_status IS NULL OR last_status = $3 OR last_status = 'Open' OR (last_status = 'Received' AND $3 IN ('Paid','Cancelled','Expired')))")
+                    .bind(intent.id).bind(&invoice.payment_request).bind(status)
+                    .execute(&mut *connection)
+                    .await
+                    .map_err(|_| PortError::Unavailable)?;
+                if updated.rows_affected() != 1 {
+                    return Err(PortError::Unavailable);
+                }
+                Ok(Some(invoice))
             }
-        })?;
+            Err(RpcError::Missing) => Ok(None),
+            Err(RpcError::Rejected | RpcError::Unavailable) => Err(PortError::Unavailable),
+        }
+    }
+
+    async fn create_invoice_locked(
+        &self,
+        connection: &mut PgConnection,
+        request: InvoiceRequest,
+    ) -> PortResult<Invoice> {
+        let intent = self
+            .intent_on_connection(connection, request.payment_id)
+            .await
+            .map_err(|error| {
+                if error == PortError::NotFound {
+                    PortError::Conflict
+                } else {
+                    error
+                }
+            })?;
         if intent.trade_id != request.trade_id.0
             || intent.amount_shannons != request.amount_shannons.to_string()
         {
@@ -248,7 +296,7 @@ impl FiberPaymentRail {
         }
         // Re-read after the advisory lock: another worker may have recorded the
         // invoice while this worker was waiting.
-        if let Some(invoice) = self.lookup(&intent).await? {
+        if let Some(invoice) = self.lookup_on_connection(connection, &intent).await? {
             return Ok(invoice);
         }
         if intent.invoice_address.is_some() {
@@ -264,7 +312,7 @@ impl FiberPaymentRail {
             .await;
         // Readback wins over the RPC error because the node may have created the
         // invoice before the response was lost.
-        match self.lookup(&intent).await? {
+        match self.lookup_on_connection(connection, &intent).await? {
             Some(invoice) => Ok(invoice),
             None => match result {
                 Ok(_) => Err(PortError::Unavailable),
@@ -329,24 +377,25 @@ impl PaymentRail for FiberPaymentRail {
             .bind(self.options.invoice_expiry_seconds as i64).bind(self.options.final_expiry_delta_ms as i64)
             .execute(&self.pool).await.map_err(|_| PortError::Unavailable)?;
         let lock_key = request.payment_id.0.to_string();
-        let mut lock = self
+        let mut transaction = self
             .pool
-            .acquire()
+            .begin()
             .await
             .map_err(|_| PortError::Unavailable)?;
-        sqlx::query("SELECT pg_advisory_lock(hashtextextended($1, 0))")
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
             .bind(&lock_key)
-            .execute(&mut *lock)
+            .execute(&mut *transaction)
             .await
             .map_err(|_| PortError::Unavailable)?;
-        let result = self.create_invoice_locked(request).await;
-        let unlock = sqlx::query("SELECT pg_advisory_unlock(hashtextextended($1, 0))")
-            .bind(&lock_key)
-            .execute(&mut *lock)
-            .await;
-        if unlock.is_err() && result.is_ok() {
-            return Err(PortError::Unavailable);
+        let result = self.create_invoice_locked(&mut transaction, request).await;
+        if result.is_ok() {
+            transaction
+                .commit()
+                .await
+                .map_err(|_| PortError::Unavailable)?;
         }
+        // Dropping an uncommitted transaction rolls back and releases the
+        // transaction-level advisory lock, including task cancellation paths.
         result
     }
     async fn invoice(&self, id: PaymentId) -> PortResult<Invoice> {
