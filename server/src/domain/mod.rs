@@ -66,6 +66,7 @@ impl EntitlementStatus {
                 | (Self::Reserved, Self::Sold)
                 | (Self::Available, Self::Expired)
                 | (Self::Reserved, Self::Expired)
+                | (Self::Available, Self::Redeemed)
                 | (Self::Sold, Self::Redeemed)
         );
 
@@ -159,6 +160,21 @@ mod tests {
                 to: EntitlementStatus::Reserved,
             })
         ));
+    }
+
+    #[test]
+    fn available_entitlement_can_be_redeemed() {
+        assert_eq!(
+            EntitlementStatus::Available
+                .transition(EntitlementStatus::Redeemed)
+                .unwrap(),
+            EntitlementStatus::Redeemed
+        );
+        assert!(
+            EntitlementStatus::Reserved
+                .transition(EntitlementStatus::Redeemed)
+                .is_err()
+        );
     }
 
     #[test]

@@ -95,7 +95,7 @@ The normal local suite does not require a running database:
 
 ```bash
 CARGO_TARGET_DIR=/tmp/reworth-server-target cargo fmt --check
-CARGO_TARGET_DIR=/tmp/reworth-server-target cargo test --locked --offline --all-targets
+CARGO_TARGET_DIR=/tmp/reworth-server-target cargo test --locked --all-targets
 ```
 
 Integration tests use a disposable PostgreSQL database. The test role must be
@@ -104,7 +104,7 @@ success:
 
 ```bash
 export TEST_DATABASE_URL='postgresql://reworth:reworth@127.0.0.1:5432/reworth_test'
-CARGO_TARGET_DIR=/tmp/reworth-server-target cargo test --locked --offline \
+CARGO_TARGET_DIR=/tmp/reworth-server-target cargo test --locked \
   --all-targets -- --include-ignored
 ```
 

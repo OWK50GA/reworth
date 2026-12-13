@@ -133,7 +133,7 @@ fn verified_forwarded_client(
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(','))
-        .filter_map(|value| value.trim().parse::<IpAddr>().ok())
+        .filter_map(|value| parse_forwarded_address(value.trim()))
         .collect::<Vec<_>>();
 
     // X-Forwarded-For is ordered client-to-proxy. Walk from the immediate
@@ -142,6 +142,13 @@ fn verified_forwarded_client(
         .into_iter()
         .rev()
         .find(|address| !trusted_proxy_ips.contains(address))
+}
+
+fn parse_forwarded_address(value: &str) -> Option<IpAddr> {
+    value
+        .parse::<IpAddr>()
+        .ok()
+        .or_else(|| value.parse::<SocketAddr>().ok().map(|address| address.ip()))
 }
 
 #[cfg(test)]
@@ -176,6 +183,22 @@ mod tests {
         let request = request("10.0.0.10:4000".parse().unwrap(), Some("203.0.113.20"));
 
         assert_eq!(principal_key(&request, false, &[]), "ip:10.0.0.10");
+    }
+
+    #[test]
+    fn forwarded_client_with_port_is_parsed_without_trusting_left_prefixes() {
+        let request = request(
+            "10.0.0.10:4000".parse().unwrap(),
+            Some("198.51.100.20:54321, 10.0.0.11:443"),
+        );
+        assert_eq!(
+            principal_key(
+                &request,
+                true,
+                &["10.0.0.10".parse().unwrap(), "10.0.0.11".parse().unwrap()]
+            ),
+            "ip:198.51.100.20"
+        );
     }
 
     #[test]
