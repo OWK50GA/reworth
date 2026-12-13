@@ -1,0 +1,197 @@
+# Reworth frontend integration guide
+
+This guide describes the backend currently available to the mobile frontend.
+The mobile app still has a local demo data layer, so API integration should be
+introduced behind a typed client and explicit loading/error states.
+
+## Local setup
+
+From `server/`:
+
+```bash
+mkdir -m 700 -p .secrets
+(umask 077; set -o noclobber; openssl rand -hex 32 > .secrets/fiber_settlement_key)
+cargo run
+```
+
+The server needs PostgreSQL, Redis, a private `.env`, and a `JWT_ACCESS_SECRET`
+of at least 32 bytes. Keep the Fiber settlement key unchanged after the first
+payment is created.
+
+The default API URL is `http://127.0.0.1:3001`. Android emulators commonly use
+`http://10.0.2.2:3001`; physical devices need the development machine's LAN
+address. Keep this in the app configuration layer, not screen components.
+
+The server logs `Reworth server started` after HTTP binding and serves:
+
+- `GET /health`
+- `GET /health/ready`
+- `GET /api-docs`
+- `GET /openapi.json`
+
+Swagger is the authoritative route/schema reference.
+
+## API client rules
+
+Use one typed API client. It should attach `Authorization: Bearer <token>` to
+protected requests, preserve `Location` headers, represent UUIDs as strings,
+and keep CKB amounts as decimal strings. Do not convert shannons to JavaScript
+numbers.
+
+Retry timed-out listing or checkout requests with the same `Idempotency-Key` and
+the same body. Treat `503` and `unresolved: true` as unknown/reconciling states,
+not proof that a payment failed. Errors have this shape:
+
+```json
+{"message":"...","status":"409"}
+```
+
+## Authentication
+
+```http
+POST /v1/auth/register
+POST /v1/auth/login
+GET /v1/me
+```
+
+Register and login accept:
+
+```json
+{"email":"alice@example.com","password":"a sufficiently long password"}
+```
+
+The session response contains `user`, `access_token`, `token_type: "Bearer"`,
+and `expires_in: 900`. The current backend has no refresh tokens, password
+reset, email verification, MFA, or logout revocation. Seller and buyer IDs are
+always taken from the authenticated token, never the request body.
+
+## Browse Offers and Passes
+
+Use **Pass** for an owned transferable service and **Offer** for a marketplace
+listing in consumer-facing copy. The backend retains the technical terms
+entitlement and listing internally.
+
+```http
+GET /v1/listings?limit=20
+GET /v1/listings?limit=20&after=<next_cursor>
+GET /v1/listings/<listing_id>
+GET /v1/me/entitlements
+GET /v1/me/entitlements?limit=20&after=<next_cursor>
+GET /v1/entitlements/<entitlement_id>
+```
+
+Collection responses contain `items` and nullable `next_cursor`. Limits are
+1–100. Public results exclude expired, reserved, sold, redeemed, or otherwise
+invalid inventory. An entitlement belonging to another user is hidden.
+
+Amounts are decimal strings in native CKB shannons. Fiat prices and merchant
+catalog metadata are not currently returned.
+
+## Create an Offer
+
+```http
+POST /v1/listings
+Authorization: Bearer <seller token>
+Idempotency-Key: <new nonzero UUID>
+Content-Type: application/json
+```
+
+```json
+{
+  "entitlement_id":"<owned entitlement UUID>",
+  "amount_shannons":"1000000",
+  "expires_at":"2026-12-18T12:00:00Z"
+}
+```
+
+The idempotency UUID becomes the listing ID. Reuse it on timeout; changed
+parameters with the same key conflict. There is no public entitlement
+provisioning endpoint, so test inventory must be provisioned by a controlled
+backend setup.
+
+## Checkout and payment progress
+
+```http
+POST /v1/trades
+Authorization: Bearer <buyer token>
+Idempotency-Key: <new nonzero UUID>
+Content-Type: application/json
+```
+
+```json
+{"listing_id":"<listing UUID>","expected_amount_shannons":"1000000"}
+```
+
+The normal response is `202 Accepted` with a `Location` header. Poll:
+
+```http
+GET /v1/trades/<trade_id>
+Authorization: Bearer <buyer or seller token>
+```
+
+Statuses are:
+
+```text
+creating_invoice → awaiting_payment → settling → completing → completed
+                                 ↘ cancelling → cancelled
+```
+
+Only the buyer receives `payment_request`, and only while awaiting payment.
+Reworth currently creates/settles the recipient-side Fiber invoice; it does not
+fund a wallet, initiate payer-side payment, or convert fiat.
+
+## Cancellation
+
+```http
+POST /v1/trades/<trade_id>/cancel
+Authorization: Bearer <buyer token>
+```
+
+Cancellation is asynchronous. `202` with `cancellation_requested: true` means
+the request was recorded, not that funds are released. Poll until `cancelled`.
+Once settlement is chosen, cancellation returns `409`.
+
+## Redemption
+
+```http
+POST /v1/entitlements/<entitlement_id>/redeem
+Authorization: Bearer <owner token>
+```
+
+The body is empty. A successful response returns the Pass with
+`status: "redeemed"`; a second attempt returns `409`. Do not display the
+internal `credential_id` as a QR code or merchant credential. Merchant operator
+redemption and external provider verification are not implemented.
+
+## Current demo boundary
+
+The backend tests use fake Fiber endpoints and simulated payment rails. The
+production server constructs the real adapter, but funded-node validation is
+still separate. The mobile app does not call these routes by default.
+
+Keep the local demo layer until the API client supports loading, empty,
+authentication-error, payment-pending, reconciling, cancellation, and server
+error states for each screen.
+
+## Future accountless mode
+
+Accountless use is planned, not a current endpoint. A restricted guest session
+could use a short-lived signed token or device-bound identifier. Guests could
+browse Offers, open/share public links, save local Watches, and opt into alerts.
+
+An account would still be required to own or resell a Pass, start a payment,
+receive seller proceeds, redeem a Pass, or recover activity on another device.
+Keep `guest` and `authenticated` session states separate in the frontend.
+
+## Frontend naming and state mapping
+
+| Backend | Consumer wording | Suggested UI state |
+| --- | --- | --- |
+| Entitlement | Pass | owned, reserved, sold, redeemed |
+| Listing | Offer | available, expired, unavailable |
+| Trade | Purchase | creating, awaiting_payment, settling, completed, cancelled |
+| `unresolved` | Payment needs checking | reconciling |
+| Credential | Internal redemption record | never expose directly |
+
+Keep this mapping in the API/data layer instead of scattering backend names
+through screen components.

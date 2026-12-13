@@ -29,6 +29,8 @@ impl Modify for SecurityAddon {
     ),
     modifiers(&SecurityAddon),
     paths(
+        crate::handlers::health::health,
+        crate::handlers::health::ready,
         crate::handlers::auth::register,
         crate::handlers::auth::login,
         crate::handlers::auth::me,
@@ -39,8 +41,8 @@ impl Modify for SecurityAddon {
         crate::handlers::marketplace::create_listing,
         crate::handlers::marketplace::create_trade,
         crate::handlers::marketplace::trade,
-        crate::handlers::marketplace::cancel_trade
-        ,crate::handlers::marketplace::redeem
+        crate::handlers::marketplace::cancel_trade,
+        crate::handlers::marketplace::redeem
     ),
     components(
         schemas(crate::handlers::auth::Credentials, crate::auth::Session, crate::auth::User,

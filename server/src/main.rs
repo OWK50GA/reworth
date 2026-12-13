@@ -28,10 +28,17 @@ async fn main() -> HttpResult<()> {
     let runtime = TradeRuntime::build(pool.clone(), settings, secrets).await?;
     let deadline = runtime.shutdown_timeout();
     let port = config.port;
+    let fiber_rpc_url = config.fiber_rpc_url.clone();
     let state = AppState::new(config, pool.clone(), redis, runtime.service.clone())?;
     let app = build_app(state)?;
     // Bind before spawning workers so a failed HTTP startup processes no jobs.
     let listener = TcpListener::bind(("0.0.0.0", port)).await?;
+    let address = listener.local_addr()?;
+    tracing::info!(
+        address = %address,
+        fiber_rpc_url = %fiber_rpc_url,
+        "Reworth server started"
+    );
     let mut workers = runtime.start()?;
     let mut stop = workers.subscribe();
     let server = axum::serve(
