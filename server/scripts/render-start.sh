@@ -89,6 +89,8 @@ export FIBER_CURRENCY
 # for disposable local environments and must not be enabled on Render.
 FIBER_SETTLEMENT_KEY_FILE="${FIBER_SETTLEMENT_KEY_FILE:-$SECRETS_DIR/fiber_settlement_key}"
 export FIBER_SETTLEMENT_KEY_FILE
+mkdir -p -- "$(dirname -- "$FIBER_SETTLEMENT_KEY_FILE")"
+chmod 700 -- "$(dirname -- "$FIBER_SETTLEMENT_KEY_FILE")"
 fiber_key="${FIBER_SETTLEMENT_KEY:-}"
 if [[ -n "$fiber_key" ]]; then
   [[ "$fiber_key" =~ ^[0-9a-fA-F]{64}$ ]] || fail "FIBER_SETTLEMENT_KEY must be exactly 64 hexadecimal characters"

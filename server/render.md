@@ -39,6 +39,11 @@ FIBER_SETTLEMENT_KEY=<64 hexadecimal characters>
 FIBER_RPC_URL=<reachable Fiber JSON-RPC URL>
 ```
 
+Do not set `FIBER_SETTLEMENT_KEY_FILE` to the local `.secrets` path in Render
+unless you have a specific persistent path. The startup script supplies a
+private temporary path automatically and materializes `FIBER_SETTLEMENT_KEY`
+there on every boot.
+
 Generate the two application secrets once, outside the deployment logs:
 
 ```bash
