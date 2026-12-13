@@ -100,9 +100,12 @@ Content-Type: application/json
 {
   "entitlement_id":"<owned entitlement UUID>",
   "amount_shannons":"1000000",
-  "expires_at":"2026-12-18T12:00:00Z"
+  "expires_at":"<future RFC3339 timestamp>"
 }
 ```
+
+Replace the placeholder with a timestamp in the future when sending the request;
+an already-past expiry makes the Offer unavailable.
 
 The idempotency UUID becomes the listing ID. Reuse it on timeout; changed
 parameters with the same key conflict. There is no public entitlement
