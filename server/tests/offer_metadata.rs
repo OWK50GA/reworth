@@ -91,7 +91,7 @@ async fn metadata_versions_persist_and_drive_redemption_date_matching() {
         .execute(&db.pool)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO listings (id,entitlement_id,seller_id,amount_shannons,expires_at,status) VALUES ($1,$2,$3,$4,$5,'active')").bind(listing_id).bind(entitlement_id).bind(seller).bind("1000000").bind(Utc::now()+Duration::hours(2)).execute(&db.pool).await.unwrap();
+    sqlx::query("INSERT INTO listings (id,entitlement_id,seller_id,amount_shannons,expires_at,status) VALUES ($1,$2,$3,$4,$5,'active')").bind(listing_id).bind(entitlement_id).bind(seller).bind(1_000_000_i64).bind(Utc::now()+Duration::hours(2)).execute(&db.pool).await.unwrap();
 
     let store = PostgresOfferMetadataStore::new(db.pool.clone());
     let now: DateTime<Utc> = DateTime::parse_from_rfc3339("2027-01-15T10:00:00.123456Z")
