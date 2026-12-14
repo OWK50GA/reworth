@@ -1,6 +1,6 @@
 //! PostgreSQL integration coverage for migration 0009 and Offer metadata.
 //! Run with TEST_DATABASE_URL pointing at a disposable PostgreSQL database.
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use server::{
     adapters::{
         postgres_offer_metadata::PostgresOfferMetadataStore,
@@ -94,7 +94,9 @@ async fn metadata_versions_persist_and_drive_redemption_date_matching() {
     sqlx::query("INSERT INTO listings (id,entitlement_id,seller_id,amount_shannons,expires_at,status) VALUES ($1,$2,$3,$4,$5,'active')").bind(listing_id).bind(entitlement_id).bind(seller).bind("1000000").bind(Utc::now()+Duration::hours(2)).execute(&db.pool).await.unwrap();
 
     let store = PostgresOfferMetadataStore::new(db.pool.clone());
-    let now = Utc::now();
+    let now: DateTime<Utc> = DateTime::parse_from_rfc3339("2027-01-15T10:00:00.123456Z")
+        .unwrap()
+        .with_timezone(&Utc);
     let first = OfferMetadata {
         listing_id,
         version: 1,
@@ -146,7 +148,7 @@ async fn metadata_versions_persist_and_drive_redemption_date_matching() {
         .unwrap();
     assert_eq!(
         search.intended_redemption_at.as_deref(),
-        Some(now.to_rfc3339().as_str())
+        Some("2027-01-15T10:00:00.123456+00:00")
     );
 
     let listing = Listing {
