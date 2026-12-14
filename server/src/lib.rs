@@ -21,4 +21,5 @@ pub mod runtime;
 
 pub mod marketplace;
 pub mod matching;
+pub mod offer;
 pub mod preferences;

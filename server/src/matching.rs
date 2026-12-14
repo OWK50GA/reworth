@@ -21,6 +21,8 @@ pub struct OfferFacts {
     pub amount_shannons: u64,
     pub available: bool,
     pub expires_at: DateTime<Utc>,
+    pub redemption_start_at: Option<DateTime<Utc>>,
+    pub redemption_end_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,6 +102,30 @@ pub fn score(
             search.maximum_price.as_deref(),
             offer.amount_shannons,
         );
+    }
+    if let Some(wanted) = search
+        .intended_redemption_at
+        .as_deref()
+        .and_then(|v| DateTime::parse_from_rfc3339(v).ok())
+        .map(|v| v.with_timezone(&Utc))
+    {
+        possible += 20;
+        if let Some(actual) = offer.redemption_start_at.zip(offer.redemption_end_at) {
+            let distance = if wanted >= actual.0 && wanted <= actual.1 {
+                0
+            } else if wanted < actual.0 {
+                (actual.0 - wanted).num_days().unsigned_abs()
+            } else {
+                (wanted - actual.1).num_days().unsigned_abs()
+            };
+            earned += match distance {
+                0 => 20,
+                1..=3 => 15,
+                4..=7 => 10,
+                8..=14 => 5,
+                _ => 0,
+            };
+        }
     }
     if possible == 0 {
         return Some(0);
@@ -199,6 +225,7 @@ mod tests {
             merchant_ids: vec![Uuid::from_u128(7)],
             minimum_price: Some("100".into()),
             maximum_price: Some("500".into()),
+            intended_redemption_at: None,
             availability_only: true,
             enabled: true,
             created_at: String::new(),
@@ -216,6 +243,8 @@ mod tests {
             amount_shannons: 300,
             available: true,
             expires_at: Utc::now() + chrono::Duration::hours(1),
+            redemption_start_at: None,
+            redemption_end_at: None,
         }
     }
     #[test]

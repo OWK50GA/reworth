@@ -65,6 +65,7 @@ impl Modify for SecurityAddon {
             ,schemas(crate::preferences::Onboarding, crate::preferences::OnboardingStatus, crate::preferences::Preferences,
             crate::handlers::preferences::OnboardingUpdate, crate::handlers::preferences::PreferencesUpdate,
             crate::preferences::SavedSearch, crate::preferences::SavedSearchInput)
+            ,schemas(crate::offer::OfferMetadata)
     ),
     tags(
         (name = "Accounts", description = "Account registration and authentication"),

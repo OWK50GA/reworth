@@ -184,6 +184,7 @@ another account. Creating and updating a search uses this shape:
   "merchant_ids": [],
   "minimum_price": "0",
   "maximum_price": "500000",
+  "intended_redemption_at": "2027-01-15T10:00:00Z",
   "availability_only": true,
   "enabled": true
 }
@@ -192,6 +193,24 @@ another account. Creating and updating a search uses this shape:
 The current backend persists the preference and search definitions. Notification
 delivery and matching workers are a later step; the mobile app should still let
 users create, edit, disable, and delete searches now.
+
+`intended_redemption_at` is optional and uses RFC3339. When supplied, an Offer
+whose redemption window contains that timestamp receives full date credit. A
+nearby date receives partial credit (up to two weeks away); a distant or
+missing redemption window receives no date credit. This lets users find useful
+alternatives while still prioritizing Offers they can use on the intended date.
+
+Offer descriptive data is versioned separately from settlement state. Each
+metadata version includes the title, merchant, city, currency, categories, and
+redemption window. The settlement listing identity and expiry remain stable;
+publishing a metadata revision creates the next metadata version.
+
+The metadata persistence model is introduced by migration `0009_offer_metadata`
+and is exposed to backend code through the replaceable
+`OfferMetadataStore`. The matcher receives `Listing` plus the selected metadata
+version and converts them into its normalized `OfferFacts` input. Metadata
+versions are backend-owned; the mobile client should display the selected
+metadata but must not choose a version for settlement.
 
 ### Offer ranking and availability alerts
 

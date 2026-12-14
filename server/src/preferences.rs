@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::DateTime;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, sync::Arc};
 use uuid::Uuid;
@@ -46,6 +47,7 @@ pub struct SavedSearch {
     pub merchant_ids: Vec<Uuid>,
     pub minimum_price: Option<String>,
     pub maximum_price: Option<String>,
+    pub intended_redemption_at: Option<String>,
     pub availability_only: bool,
     pub enabled: bool,
     pub created_at: String,
@@ -101,6 +103,8 @@ pub struct SavedSearchInput {
     pub merchant_ids: Vec<Uuid>,
     pub minimum_price: Option<String>,
     pub maximum_price: Option<String>,
+    #[serde(default)]
+    pub intended_redemption_at: Option<String>,
     pub availability_only: bool,
     pub enabled: bool,
 }
@@ -172,6 +176,15 @@ fn validate_search(value: &SavedSearchInput) -> PreferencesResult<()> {
     {
         return Err(PreferencesError::Invalid(
             "saved search name must be 1 to 100 characters",
+        ));
+    }
+    if value
+        .intended_redemption_at
+        .as_deref()
+        .is_some_and(|v| DateTime::parse_from_rfc3339(v).is_err())
+    {
+        return Err(PreferencesError::Invalid(
+            "intended_redemption_at must be an RFC3339 timestamp",
         ));
     }
     validate(&Preferences {
