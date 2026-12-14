@@ -10,4 +10,3 @@ CREATE TABLE saved_searches (
     CHECK (minimum_price IS NULL OR minimum_price ~ '^[0-9]+$'), CHECK (maximum_price IS NULL OR maximum_price ~ '^[0-9]+$')
 );
 CREATE INDEX saved_searches_user_enabled_idx ON saved_searches (user_id, enabled, created_at);
-ls
