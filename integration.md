@@ -153,6 +153,10 @@ GET /v1/me/onboarding
 PUT /v1/me/onboarding
 GET /v1/me/preferences
 PUT /v1/me/preferences
+GET /v1/me/saved-searches
+POST /v1/me/saved-searches
+PUT /v1/me/saved-searches/<search_id>
+DELETE /v1/me/saved-searches/<search_id>
 ```
 
 `GET` lazily creates an account's default record. `PUT` replaces the complete
@@ -163,6 +167,31 @@ letter uppercase code. A `422` response means the client should show the
 validation message and preserve the user's entered values. Keep the onboarding
 UI behind a small adapter so local guest state can later be merged deliberately
 with these authenticated records.
+
+Saved searches are the durable form of an availability preference. A saved
+search stores its own optional city, currency, categories, merchants, price
+range, `availability_only`, and `enabled` values. Use one when the user wants
+to be alerted when matching Offers become available. The list endpoint returns
+the authenticated user's searches only; search IDs must never be accepted from
+another account. Creating and updating a search uses this shape:
+
+```json
+{
+  "name": "Lagos fitness",
+  "city": "Lagos",
+  "currency": "NGN",
+  "categories": ["fitness"],
+  "merchant_ids": [],
+  "minimum_price": "0",
+  "maximum_price": "500000",
+  "availability_only": true,
+  "enabled": true
+}
+```
+
+The current backend persists the preference and search definitions. Notification
+delivery and matching workers are a later step; the mobile app should still let
+users create, edit, disable, and delete searches now.
 
 ## Browse Offers and Passes
 

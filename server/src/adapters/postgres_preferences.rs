@@ -35,6 +35,21 @@ struct PreferencesRow {
     quiet_hours_start: Option<String>,
     quiet_hours_end: Option<String>,
 }
+#[derive(FromRow)]
+struct SavedSearchRow {
+    id: Uuid,
+    name: Option<String>,
+    city: Option<String>,
+    currency: Option<String>,
+    categories: serde_json::Value,
+    merchant_ids: serde_json::Value,
+    minimum_price: Option<String>,
+    maximum_price: Option<String>,
+    availability_only: bool,
+    enabled: bool,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+}
 fn status(value: &str) -> PreferencesResult<OnboardingStatus> {
     match value {
         "not_started" => Ok(OnboardingStatus::NotStarted),
@@ -71,6 +86,24 @@ fn preferences(row: PreferencesRow) -> PreferencesResult<Preferences> {
         email_alerts_enabled: row.email_alerts_enabled,
         quiet_hours_start: row.quiet_hours_start,
         quiet_hours_end: row.quiet_hours_end,
+    })
+}
+fn saved_search(row: SavedSearchRow) -> PreferencesResult<SavedSearch> {
+    Ok(SavedSearch {
+        id: row.id,
+        name: row.name,
+        city: row.city,
+        currency: row.currency,
+        categories: serde_json::from_value(row.categories)
+            .map_err(|_| PreferencesError::Unavailable)?,
+        merchant_ids: serde_json::from_value(row.merchant_ids)
+            .map_err(|_| PreferencesError::Unavailable)?,
+        minimum_price: row.minimum_price,
+        maximum_price: row.maximum_price,
+        availability_only: row.availability_only,
+        enabled: row.enabled,
+        created_at: row.created_at.to_rfc3339(),
+        updated_at: row.updated_at.to_rfc3339(),
     })
 }
 #[async_trait]
@@ -124,5 +157,51 @@ impl PreferencesStore for PostgresPreferencesStore {
             serde_json::to_value(&value.merchant_ids).map_err(|_| PreferencesError::Unavailable)?;
         sqlx::query("INSERT INTO user_preferences (user_id,city,timezone,currency,categories,merchant_ids,minimum_price,maximum_price,availability_alerts_enabled,push_alerts_enabled,email_alerts_enabled,quiet_hours_start,quiet_hours_end) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (user_id) DO UPDATE SET city=EXCLUDED.city,timezone=EXCLUDED.timezone,currency=EXCLUDED.currency,categories=EXCLUDED.categories,merchant_ids=EXCLUDED.merchant_ids,minimum_price=EXCLUDED.minimum_price,maximum_price=EXCLUDED.maximum_price,availability_alerts_enabled=EXCLUDED.availability_alerts_enabled,push_alerts_enabled=EXCLUDED.push_alerts_enabled,email_alerts_enabled=EXCLUDED.email_alerts_enabled,quiet_hours_start=EXCLUDED.quiet_hours_start,quiet_hours_end=EXCLUDED.quiet_hours_end,updated_at=now()").bind(user_id).bind(&value.city).bind(&value.timezone).bind(&value.currency).bind(categories).bind(merchants).bind(&value.minimum_price).bind(&value.maximum_price).bind(value.availability_alerts_enabled).bind(value.push_alerts_enabled).bind(value.email_alerts_enabled).bind(&value.quiet_hours_start).bind(&value.quiet_hours_end).execute(&self.pool).await.map_err(|_| PreferencesError::Unavailable)?;
         self.preferences(user_id).await
+    }
+    async fn saved_searches(&self, user_id: Uuid) -> PreferencesResult<Vec<SavedSearch>> {
+        sqlx::query_as::<_, SavedSearchRow>("SELECT id,name,city,currency,categories,merchant_ids,minimum_price,maximum_price,availability_only,enabled,created_at,updated_at FROM saved_searches WHERE user_id=$1 ORDER BY created_at,id").bind(user_id).fetch_all(&self.pool).await.map_err(|_| PreferencesError::Unavailable)?.into_iter().map(saved_search).collect()
+    }
+    async fn create_saved_search(
+        &self,
+        user_id: Uuid,
+        value: SavedSearchInput,
+    ) -> PreferencesResult<SavedSearch> {
+        let id = Uuid::new_v4();
+        let categories =
+            serde_json::to_value(&value.categories).map_err(|_| PreferencesError::Unavailable)?;
+        let merchants =
+            serde_json::to_value(&value.merchant_ids).map_err(|_| PreferencesError::Unavailable)?;
+        sqlx::query("INSERT INTO saved_searches (id,user_id,name,city,currency,categories,merchant_ids,minimum_price,maximum_price,availability_only,enabled) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)").bind(id).bind(user_id).bind(value.name).bind(value.city).bind(value.currency).bind(categories).bind(merchants).bind(value.minimum_price).bind(value.maximum_price).bind(value.availability_only).bind(value.enabled).execute(&self.pool).await.map_err(|_| PreferencesError::Unavailable)?;
+        self.saved_search_by_id(user_id, id).await
+    }
+    async fn update_saved_search(
+        &self,
+        user_id: Uuid,
+        id: Uuid,
+        value: SavedSearchInput,
+    ) -> PreferencesResult<SavedSearch> {
+        let categories =
+            serde_json::to_value(&value.categories).map_err(|_| PreferencesError::Unavailable)?;
+        let merchants =
+            serde_json::to_value(&value.merchant_ids).map_err(|_| PreferencesError::Unavailable)?;
+        let result=sqlx::query("UPDATE saved_searches SET name=$3,city=$4,currency=$5,categories=$6,merchant_ids=$7,minimum_price=$8,maximum_price=$9,availability_only=$10,enabled=$11,updated_at=now() WHERE user_id=$1 AND id=$2").bind(user_id).bind(id).bind(value.name).bind(value.city).bind(value.currency).bind(categories).bind(merchants).bind(value.minimum_price).bind(value.maximum_price).bind(value.availability_only).bind(value.enabled).execute(&self.pool).await.map_err(|_| PreferencesError::Unavailable)?;
+        if result.rows_affected() == 0 {
+            return Err(PreferencesError::Invalid("saved search was not found"));
+        }
+        self.saved_search_by_id(user_id, id).await
+    }
+    async fn delete_saved_search(&self, user_id: Uuid, id: Uuid) -> PreferencesResult<()> {
+        sqlx::query("DELETE FROM saved_searches WHERE user_id=$1 AND id=$2")
+            .bind(user_id)
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .map_err(|_| PreferencesError::Unavailable)?;
+        Ok(())
+    }
+}
+impl PostgresPreferencesStore {
+    async fn saved_search_by_id(&self, user_id: Uuid, id: Uuid) -> PreferencesResult<SavedSearch> {
+        sqlx::query_as::<_, SavedSearchRow>("SELECT id,name,city,currency,categories,merchant_ids,minimum_price,maximum_price,availability_only,enabled,created_at,updated_at FROM saved_searches WHERE user_id=$1 AND id=$2").bind(user_id).bind(id).fetch_one(&self.pool).await.map_err(|_| PreferencesError::Unavailable).and_then(saved_search)
     }
 }

@@ -46,7 +46,11 @@ impl Modify for SecurityAddon {
         ,crate::handlers::preferences::get_onboarding,
         crate::handlers::preferences::put_onboarding,
         crate::handlers::preferences::get_preferences,
-        crate::handlers::preferences::put_preferences
+        crate::handlers::preferences::put_preferences,
+        crate::handlers::preferences::list_saved_searches,
+        crate::handlers::preferences::create_saved_search,
+        crate::handlers::preferences::update_saved_search,
+        crate::handlers::preferences::delete_saved_search
     ),
     components(
         schemas(crate::handlers::auth::Credentials, crate::auth::Session, crate::auth::User,
@@ -59,7 +63,8 @@ impl Modify for SecurityAddon {
             crate::handlers::marketplace::TradeResponse,
             crate::handlers::marketplace::ApiErrorBody)
             ,schemas(crate::preferences::Onboarding, crate::preferences::OnboardingStatus, crate::preferences::Preferences,
-            crate::handlers::preferences::OnboardingUpdate, crate::handlers::preferences::PreferencesUpdate)
+            crate::handlers::preferences::OnboardingUpdate, crate::handlers::preferences::PreferencesUpdate,
+            crate::preferences::SavedSearch, crate::preferences::SavedSearchInput)
     ),
     tags(
         (name = "Accounts", description = "Account registration and authentication"),

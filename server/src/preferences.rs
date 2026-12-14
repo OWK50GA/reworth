@@ -36,6 +36,22 @@ pub struct Preferences {
     pub quiet_hours_end: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SavedSearch {
+    pub id: Uuid,
+    pub name: Option<String>,
+    pub city: Option<String>,
+    pub currency: Option<String>,
+    pub categories: Vec<String>,
+    pub merchant_ids: Vec<Uuid>,
+    pub minimum_price: Option<String>,
+    pub maximum_price: Option<String>,
+    pub availability_only: bool,
+    pub enabled: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum PreferencesError {
     #[error("invalid preferences: {0}")]
@@ -60,6 +76,33 @@ pub trait PreferencesStore: Send + Sync {
         user_id: Uuid,
         preferences: Preferences,
     ) -> PreferencesResult<Preferences>;
+    async fn saved_searches(&self, user_id: Uuid) -> PreferencesResult<Vec<SavedSearch>>;
+    async fn create_saved_search(
+        &self,
+        user_id: Uuid,
+        search: SavedSearchInput,
+    ) -> PreferencesResult<SavedSearch>;
+    async fn update_saved_search(
+        &self,
+        user_id: Uuid,
+        id: Uuid,
+        search: SavedSearchInput,
+    ) -> PreferencesResult<SavedSearch>;
+    async fn delete_saved_search(&self, user_id: Uuid, id: Uuid) -> PreferencesResult<()>;
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SavedSearchInput {
+    pub name: Option<String>,
+    pub city: Option<String>,
+    pub currency: Option<String>,
+    pub categories: Vec<String>,
+    pub merchant_ids: Vec<Uuid>,
+    pub minimum_price: Option<String>,
+    pub maximum_price: Option<String>,
+    pub availability_only: bool,
+    pub enabled: bool,
 }
 
 pub struct PreferencesService {
@@ -96,6 +139,55 @@ impl PreferencesService {
         validate(&preferences)?;
         self.store.save_preferences(user_id, preferences).await
     }
+    pub async fn saved_searches(&self, user_id: Uuid) -> PreferencesResult<Vec<SavedSearch>> {
+        self.store.saved_searches(user_id).await
+    }
+    pub async fn create_saved_search(
+        &self,
+        user_id: Uuid,
+        search: SavedSearchInput,
+    ) -> PreferencesResult<SavedSearch> {
+        validate_search(&search)?;
+        self.store.create_saved_search(user_id, search).await
+    }
+    pub async fn update_saved_search(
+        &self,
+        user_id: Uuid,
+        id: Uuid,
+        search: SavedSearchInput,
+    ) -> PreferencesResult<SavedSearch> {
+        validate_search(&search)?;
+        self.store.update_saved_search(user_id, id, search).await
+    }
+    pub async fn delete_saved_search(&self, user_id: Uuid, id: Uuid) -> PreferencesResult<()> {
+        self.store.delete_saved_search(user_id, id).await
+    }
+}
+
+fn validate_search(value: &SavedSearchInput) -> PreferencesResult<()> {
+    if value
+        .name
+        .as_ref()
+        .is_some_and(|v| v.trim().is_empty() || v.len() > 100)
+    {
+        return Err(PreferencesError::Invalid(
+            "saved search name must be 1 to 100 characters",
+        ));
+    }
+    validate(&Preferences {
+        city: value.city.clone(),
+        timezone: None,
+        currency: value.currency.clone(),
+        categories: value.categories.clone(),
+        merchant_ids: value.merchant_ids.clone(),
+        minimum_price: value.minimum_price.clone(),
+        maximum_price: value.maximum_price.clone(),
+        availability_alerts_enabled: true,
+        push_alerts_enabled: false,
+        email_alerts_enabled: false,
+        quiet_hours_start: None,
+        quiet_hours_end: None,
+    })
 }
 
 fn validate(value: &Preferences) -> PreferencesResult<()> {

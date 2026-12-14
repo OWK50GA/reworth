@@ -3,14 +3,15 @@ use crate::{
     handlers::auth::AuthenticatedUser,
     preferences::{
         Onboarding, OnboardingStatus, Preferences, PreferencesError, PreferencesService,
+        SavedSearch, SavedSearchInput,
     },
 };
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, FromRef, State, rejection::JsonRejection},
+    extract::{DefaultBodyLimit, FromRef, Path, State, rejection::JsonRejection},
     http::{StatusCode, header},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, put},
 };
 use serde::Deserialize;
 use std::sync::Arc;
@@ -97,6 +98,14 @@ pub fn router<S>(state: PreferencesState) -> Router<S> {
             "/v1/me/preferences",
             get(get_preferences).put(put_preferences),
         )
+        .route(
+            "/v1/me/saved-searches",
+            get(list_saved_searches).post(create_saved_search),
+        )
+        .route(
+            "/v1/me/saved-searches/{id}",
+            put(update_saved_search).delete(delete_saved_search),
+        )
         .layer(DefaultBodyLimit::max(16 * 1024))
         .with_state(state)
 }
@@ -151,6 +160,62 @@ pub async fn put_preferences(
     };
     match state.service.save_preferences(user.id, body.into()).await {
         Ok(v) => response(StatusCode::OK, v),
+        Err(e) => error(e),
+    }
+}
+
+#[utoipa::path(get,path="/v1/me/saved-searches",responses((status=200,body=[SavedSearch]),(status=401),(status=503)),security(("bearerAuth"=[])),tag="Preferences")]
+pub async fn list_saved_searches(
+    AuthenticatedUser(user): AuthenticatedUser,
+    State(state): State<PreferencesState>,
+) -> Response {
+    match state.service.saved_searches(user.id).await {
+        Ok(v) => response(StatusCode::OK, v),
+        Err(e) => error(e),
+    }
+}
+
+#[utoipa::path(post,path="/v1/me/saved-searches",request_body=SavedSearchInput,responses((status=201,body=SavedSearch),(status=401),(status=422),(status=503)),security(("bearerAuth"=[])),tag="Preferences")]
+pub async fn create_saved_search(
+    AuthenticatedUser(user): AuthenticatedUser,
+    State(state): State<PreferencesState>,
+    body: Result<Json<SavedSearchInput>, JsonRejection>,
+) -> Response {
+    let body = match json(body) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    match state.service.create_saved_search(user.id, body).await {
+        Ok(v) => response(StatusCode::CREATED, v),
+        Err(e) => error(e),
+    }
+}
+
+#[utoipa::path(put,path="/v1/me/saved-searches/{id}",request_body=SavedSearchInput,responses((status=200,body=SavedSearch),(status=401),(status=422),(status=503)),security(("bearerAuth"=[])),tag="Preferences")]
+pub async fn update_saved_search(
+    AuthenticatedUser(user): AuthenticatedUser,
+    State(state): State<PreferencesState>,
+    Path(id): Path<Uuid>,
+    body: Result<Json<SavedSearchInput>, JsonRejection>,
+) -> Response {
+    let body = match json(body) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    match state.service.update_saved_search(user.id, id, body).await {
+        Ok(v) => response(StatusCode::OK, v),
+        Err(e) => error(e),
+    }
+}
+
+#[utoipa::path(delete,path="/v1/me/saved-searches/{id}",responses((status=204),(status=401),(status=503)),security(("bearerAuth"=[])),tag="Preferences")]
+pub async fn delete_saved_search(
+    AuthenticatedUser(user): AuthenticatedUser,
+    State(state): State<PreferencesState>,
+    Path(id): Path<Uuid>,
+) -> Response {
+    match state.service.delete_saved_search(user.id, id).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => error(e),
     }
 }
