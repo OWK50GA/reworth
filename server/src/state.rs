@@ -12,6 +12,7 @@ pub struct AppState {
     pub auth: Arc<crate::auth::AuthService>,
     pub trades: Arc<crate::trade::TradeService>,
     pub marketplace: Arc<crate::marketplace::MarketplaceService>,
+    pub preferences: Arc<crate::preferences::PreferencesService>,
     pub db: PgPool,
     pub redis: redis::aio::ConnectionManager,
     // pub storage: Arc<dyn ObjectStore>,
@@ -40,8 +41,12 @@ impl AppState {
             trades.clone(),
             Arc::new(crate::adapters::postgres::PostgresStore::new(db.clone())),
         ));
+        let preferences = Arc::new(crate::preferences::PreferencesService::new(Arc::new(
+            crate::adapters::postgres_preferences::PostgresPreferencesStore::new(db.clone()),
+        )));
         Ok(Self {
             marketplace,
+            preferences,
             auth,
             trades,
             config: Arc::new(config),

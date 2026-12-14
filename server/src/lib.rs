@@ -20,3 +20,4 @@ pub mod auth;
 pub mod runtime;
 
 pub mod marketplace;
+pub mod preferences;

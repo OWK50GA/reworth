@@ -43,6 +43,10 @@ impl Modify for SecurityAddon {
         crate::handlers::marketplace::trade,
         crate::handlers::marketplace::cancel_trade,
         crate::handlers::marketplace::redeem
+        ,crate::handlers::preferences::get_onboarding,
+        crate::handlers::preferences::put_onboarding,
+        crate::handlers::preferences::get_preferences,
+        crate::handlers::preferences::put_preferences
     ),
     components(
         schemas(crate::handlers::auth::Credentials, crate::auth::Session, crate::auth::User,
@@ -54,10 +58,13 @@ impl Modify for SecurityAddon {
             crate::handlers::marketplace::EntitlementsPage,
             crate::handlers::marketplace::TradeResponse,
             crate::handlers::marketplace::ApiErrorBody)
+            ,schemas(crate::preferences::Onboarding, crate::preferences::OnboardingStatus, crate::preferences::Preferences,
+            crate::handlers::preferences::OnboardingUpdate, crate::handlers::preferences::PreferencesUpdate)
     ),
     tags(
         (name = "Accounts", description = "Account registration and authentication"),
         (name = "Marketplace", description = "Listings, ownership-scoped entitlements and asynchronous checkout")
+        ,(name = "Preferences", description = "Onboarding and availability preferences")
     )
 )]
 pub struct ApiDoc;

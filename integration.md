@@ -65,6 +65,105 @@ and `expires_in: 900`. The current backend has no refresh tokens, password
 reset, email verification, MFA, or logout revocation. Seller and buyer IDs are
 always taken from the authenticated token, never the request body.
 
+## Onboarding contract (Steps 1–3)
+
+Onboarding explains the product before asking for preferences. The backend
+persists the current onboarding version and status per account.
+
+Use four short cards or screens with this copy:
+
+1. **Passes** — “A Pass is a prepaid service, ticket, membership, subscription,
+   or credit that you can use later.”
+2. **Offers** — “An Offer is a Pass someone has made available for another
+   member to buy.”
+3. **Resale** — “Resale lets you transfer an eligible Pass you own to someone
+   else through Reworth. The seller’s access is changed only after the payment
+   flow is confirmed.”
+4. **Redemption** — “Redemption is using a Pass. A redeemed Pass cannot be used
+   again in this MVP.”
+
+Do not mention Fiber, CKB, invoices, preimages, TLCs, or blockchain during this
+introduction. Those are implementation details, not consumer actions.
+
+The onboarding screen must provide:
+
+- `Continue` to move through the explanation cards.
+- `Skip` on every card.
+- A final `Finish` action after the last card.
+- A visible progress indicator.
+- A later `Review how Reworth works` action in Profile/Settings.
+
+Skipping is a valid outcome. It must not block browsing Offers or opening shared
+Offer links. The app should not repeatedly show onboarding after a user skips
+the current version.
+
+The frontend should model these states:
+
+```text
+not_started → in_progress → completed
+                 └────────→ skipped
+```
+
+The future persistence contract is versioned:
+
+```json
+{
+  "version": 1,
+  "status": "completed"
+}
+```
+
+Allowed statuses are `not_started`, `in_progress`, `completed`, and `skipped`.
+`version` identifies the explanation set the user saw. A future onboarding
+version may be shown again without invalidating the user's saved preferences.
+The server must derive the user identity from the access token; the client must
+not send `user_id`.
+
+After onboarding, collect only basic optional preferences:
+
+```json
+{
+  "city": "Lagos",
+  "timezone": "Africa/Lagos",
+  "currency": "NGN",
+  "categories": ["fitness", "coworking", "events"],
+  "merchant_ids": [],
+  "minimum_price": "0",
+  "maximum_price": "500000",
+  "availability_alerts_enabled": true,
+  "push_alerts_enabled": true,
+  "email_alerts_enabled": false,
+  "quiet_hours_start": "22:00",
+  "quiet_hours_end": "07:00"
+}
+```
+
+Every preference is optional. The frontend must allow the user to continue
+without selecting a city, category, merchant, price range, or notification
+channel. Do not ask for notification permission during the explanatory cards;
+ask at the point where the user enables alerts, and explain why permission is
+needed.
+
+Preferences must be editable later. Local guest choices may be held locally,
+but after login they should be merged deliberately with the server record rather
+than silently overwriting it. The server exposes:
+
+```text
+GET /v1/me/onboarding
+PUT /v1/me/onboarding
+GET /v1/me/preferences
+PUT /v1/me/preferences
+```
+
+`GET` lazily creates an account's default record. `PUT` replaces the complete
+record and is idempotent. Onboarding `version` must be greater than zero;
+preference fields are validated and unknown JSON fields are rejected. Times use
+`HH:MM`, prices are non-negative decimal strings, and `currency` is a three
+letter uppercase code. A `422` response means the client should show the
+validation message and preserve the user's entered values. Keep the onboarding
+UI behind a small adapter so local guest state can later be merged deliberately
+with these authenticated records.
+
 ## Browse Offers and Passes
 
 Use **Pass** for an owned transferable service and **Offer** for a marketplace

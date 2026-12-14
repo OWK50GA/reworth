@@ -48,6 +48,12 @@ pub fn build_app(state: AppState) -> HttpResult<Router> {
                 service: state.marketplace.clone(),
             },
         ));
+    let app = app.merge(crate::handlers::preferences::router(
+        crate::handlers::preferences::PreferencesState {
+            auth: state.auth.clone(),
+            service: state.preferences.clone(),
+        },
+    ));
 
     #[cfg(feature = "swagger-ui")]
     let app = app.merge(SwaggerUi::new("/api-docs").url("/openapi.json", ApiDoc::openapi()));
