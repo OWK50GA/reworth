@@ -193,6 +193,42 @@ The current backend persists the preference and search definitions. Notification
 delivery and matching workers are a later step; the mobile app should still let
 users create, edit, disable, and delete searches now.
 
+### Offer ranking and availability alerts
+
+Reworth uses one explainable ranking function for both discovery and alerts. It
+does not require every saved-search field to match. Unspecified fields are
+ignored, and the remaining criteria contribute to a normalized score from 0 to
+100:
+
+| Signal | Weight |
+| --- | ---: |
+| Merchant match | 40 |
+| Category overlap | 25 |
+| City match | 20 |
+| Price proximity | 15 |
+
+Currency mismatches, expired Offers, unavailable entitlements, disabled saved
+searches, and the user's own Offers are excluded. Price proximity gives partial
+credit to an Offer just outside the preferred range, so the results remain
+useful when exact inventory is scarce.
+
+Discovery uses a score threshold of `40` and returns the highest-ranked results
+up to the requested page size. Availability alerts use the same score but a
+higher threshold of `75`. This keeps browsing broad while making alerts more
+selective without maintaining two different matching systems. The backend must
+deduplicate alerts by `(saved_search_id, listing_id)`, respect notification
+channels and quiet hours, and defer rather than discard a match during quiet
+hours.
+
+The shared scorer is implemented in `server/src/matching.rs` and currently has
+unit coverage for exact matches, partial matches, safety exclusions, ranking,
+and result caps. The current listing record still contains only its ID, owner,
+amount, and expiry; city, category, merchant, and currency metadata must be
+added to the Offer/catalog contract before listing publication can invoke the
+scorer or notification workers. Until then, the mobile client should treat the
+saved-search endpoints as persistence only and should not claim that alerts are
+being delivered.
+
 ## Browse Offers and Passes
 
 Use **Pass** for an owned transferable service and **Offer** for a marketplace
