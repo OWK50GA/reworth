@@ -168,7 +168,7 @@ fn validate_search(value: &SavedSearchInput) -> PreferencesResult<()> {
     if value
         .name
         .as_ref()
-        .is_some_and(|v| v.trim().is_empty() || v.len() > 100)
+        .is_some_and(|v| v.trim().is_empty() || v.chars().count() > 100)
     {
         return Err(PreferencesError::Invalid(
             "saved search name must be 1 to 100 characters",
@@ -267,6 +267,8 @@ fn valid_time(value: &str) -> bool {
     };
     h.len() == 2
         && m.len() == 2
+        && h.bytes().all(|value| value.is_ascii_digit())
+        && m.bytes().all(|value| value.is_ascii_digit())
         && h.parse::<u8>().is_ok_and(|v| v < 24)
         && m.parse::<u8>().is_ok_and(|v| v < 60)
 }
@@ -291,5 +293,10 @@ mod tests {
             quiet_hours_end: None,
         };
         assert!(validate(&p).is_err());
+    }
+    #[test]
+    fn quiet_hours_require_ascii_digits() {
+        assert!(valid_time("01:00"));
+        assert!(!valid_time("٠١:٠٠"));
     }
 }

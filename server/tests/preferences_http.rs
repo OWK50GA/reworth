@@ -97,8 +97,12 @@ async fn send(
         .await
         .unwrap();
     let status = response.status();
-    let value =
-        serde_json::from_slice(&to_bytes(response.into_body(), 16 * 1024).await.unwrap()).unwrap();
+    let bytes = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+    let value = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap()
+    };
     (status, value)
 }
 

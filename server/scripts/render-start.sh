@@ -24,7 +24,9 @@ export_url_parts() {
   local value="${!variable:-}"
   [[ -z "$value" ]] && return 0
 
-  eval "$(python3 - "$variable" "$value" <<'PY'
+  local exports
+  if ! exports="$(python3 - "$variable" "$value" <<'PY'
+import os
 import shlex
 import sys
 from urllib.parse import parse_qs, unquote, urlparse
@@ -41,6 +43,8 @@ password = unquote(parsed.password or "")
 database = parsed.path.lstrip("/")
 
 def emit(key, value):
+    if key in os.environ:
+        return
     print(f"export {key}={shlex.quote(value)}")
 
 if name == "DATABASE_URL":
@@ -54,18 +58,25 @@ if name == "DATABASE_URL":
     sslmode = parse_qs(parsed.query).get("sslmode", [""])[0].lower()
     if sslmode in {"require", "verify-ca", "verify-full"}:
         emit("DATABASE_SSL", "true")
-elif name == "REDIS_URL":
+elif name in {"REDIS_URL", "REDISS_URL"}:
     emit("REDIS_HOST", host)
     emit("REDIS_PORT", str(port or 6379))
     if password:
         emit("REDIS_PASSWORD", password)
-    emit("REDIS_TLS", "true" if parsed.scheme.lower() == "rediss" else "false")
+    emit("REDIS_TLS", "true" if parsed.scheme.lower() == "rediss" or name == "REDISS_URL" else "false")
 PY
-)"
+  )"; then
+    return 1
+  fi
+  eval "$exports"
 }
 
 export_url_parts DATABASE_URL || fail "could not parse DATABASE_URL"
-export_url_parts REDIS_URL || fail "could not parse REDIS_URL"
+if [[ -n "${REDIS_URL:-}" ]]; then
+  export_url_parts REDIS_URL || fail "could not parse REDIS_URL"
+elif [[ -n "${REDISS_URL:-}" ]]; then
+  export_url_parts REDISS_URL || fail "could not parse REDISS_URL"
+fi
 
 require_env() {
   local name="$1"

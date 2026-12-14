@@ -135,7 +135,7 @@ impl PreferencesStore for PostgresPreferencesStore {
             OnboardingStatus::Completed => "completed",
             OnboardingStatus::Skipped => "skipped",
         };
-        sqlx::query("INSERT INTO user_onboarding (user_id,version,status,completed_at,skipped_at) VALUES ($1,$2,$3,CASE WHEN $3='completed' THEN now() END,CASE WHEN $3='skipped' THEN now() END) ON CONFLICT (user_id) DO UPDATE SET version=EXCLUDED.version,status=EXCLUDED.status,completed_at=EXCLUDED.completed_at,skipped_at=EXCLUDED.skipped_at,updated_at=now()").bind(user_id).bind(i32::try_from(version).map_err(|_| PreferencesError::Invalid("version is too large"))?).bind(status).execute(&self.pool).await.map_err(|_| PreferencesError::Unavailable)?;
+        sqlx::query("INSERT INTO user_onboarding (user_id,version,status,completed_at,skipped_at) VALUES ($1,$2,$3,CASE WHEN $3='completed' THEN now() END,CASE WHEN $3='skipped' THEN now() END) ON CONFLICT (user_id) DO UPDATE SET version=EXCLUDED.version,status=EXCLUDED.status,completed_at=CASE WHEN user_onboarding.version=EXCLUDED.version AND user_onboarding.status=EXCLUDED.status THEN user_onboarding.completed_at ELSE EXCLUDED.completed_at END,skipped_at=CASE WHEN user_onboarding.version=EXCLUDED.version AND user_onboarding.status=EXCLUDED.status THEN user_onboarding.skipped_at ELSE EXCLUDED.skipped_at END,updated_at=now()").bind(user_id).bind(i32::try_from(version).map_err(|_| PreferencesError::Invalid("version is too large"))?).bind(status).execute(&self.pool).await.map_err(|_| PreferencesError::Unavailable)?;
         self.onboarding(user_id).await
     }
     async fn preferences(&self, user_id: Uuid) -> PreferencesResult<Preferences> {

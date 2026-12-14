@@ -127,7 +127,7 @@ in this adapter.
 
 The documented public testnet RPC `http://18.163.221.211:8227` responded as
 Fiber node2, version `0.11.0-rc2`, with 29 channels and 22 peers. A real
-0.00001 CKB (`0xf4240` shannon) SHA-256 hold invoice was accepted with the same
+0.01 CKB (`0xf4240` shannon) SHA-256 hold invoice was accepted with the same
 parameters used by this adapter:
 
 - currency `Fibt`

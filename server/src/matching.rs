@@ -112,6 +112,8 @@ fn price_score(minimum: Option<&str>, maximum: Option<&str>, amount: u64) -> u32
     let max = maximum.and_then(|value| value.parse::<u64>().ok());
     let fraction = match (min, max) {
         (Some(low), Some(high)) if amount >= low && amount <= high => 1.0,
+        (Some(low), None) if amount >= low => 1.0,
+        (None, Some(high)) if amount <= high => 1.0,
         (Some(low), _) if amount < low && low > 0 => amount as f64 / low as f64,
         (_, Some(high)) if amount > high && amount > 0 => high as f64 / amount as f64,
         (Some(_), _) | (_, Some(_)) | (None, None) => 0.0,
@@ -256,5 +258,21 @@ mod tests {
         let ranked = discovery(&search(), vec![weaker, offer()], Uuid::from_u128(3), now, 1);
         assert_eq!(ranked.len(), 1);
         assert_eq!(ranked[0].listing_id, Uuid::from_u128(1));
+    }
+    #[test]
+    fn single_price_bounds_are_full_credit_in_range() {
+        let mut minimum = search();
+        minimum.maximum_price = None;
+        let mut maximum = search();
+        maximum.minimum_price = None;
+        let now = Utc::now();
+        assert_eq!(
+            score(&minimum, &offer(), Uuid::from_u128(3), now),
+            Some(100)
+        );
+        assert_eq!(
+            score(&maximum, &offer(), Uuid::from_u128(3), now),
+            Some(100)
+        );
     }
 }
