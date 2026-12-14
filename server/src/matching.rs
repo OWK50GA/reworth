@@ -112,25 +112,33 @@ pub fn score(
         possible += 20;
         if let Some(actual) = offer.redemption_start_at.zip(offer.redemption_end_at) {
             let distance = if wanted >= actual.0 && wanted <= actual.1 {
-                0
+                chrono::Duration::zero()
             } else if wanted < actual.0 {
-                (actual.0 - wanted).num_days().unsigned_abs()
+                actual.0 - wanted
             } else {
-                (wanted - actual.1).num_days().unsigned_abs()
+                wanted - actual.1
             };
-            earned += match distance {
-                0 => 20,
-                1..=3 => 15,
-                4..=7 => 10,
-                8..=14 => 5,
-                _ => 0,
-            };
+            earned += redemption_credit(distance);
         }
     }
     if possible == 0 {
         return Some(0);
     }
     Some(((earned * 100) / possible) as u16)
+}
+
+fn redemption_credit(distance: chrono::Duration) -> u32 {
+    if distance.is_zero() {
+        20
+    } else if distance <= chrono::Duration::days(3) {
+        15
+    } else if distance <= chrono::Duration::days(7) {
+        10
+    } else if distance <= chrono::Duration::days(14) {
+        5
+    } else {
+        0
+    }
 }
 
 fn price_score(minimum: Option<&str>, maximum: Option<&str>, amount: u64) -> u32 {
@@ -303,5 +311,53 @@ mod tests {
             score(&maximum, &offer(), Uuid::from_u128(3), now),
             Some(100)
         );
+    }
+    #[test]
+    fn redemption_date_uses_fractional_day_boundaries_on_both_sides() {
+        let base = Utc::now();
+        let mut wanted = search();
+        wanted.city = None;
+        wanted.currency = None;
+        wanted.categories.clear();
+        wanted.merchant_ids.clear();
+        wanted.minimum_price = None;
+        wanted.maximum_price = None;
+        wanted.intended_redemption_at = Some(base.to_rfc3339());
+        let mut value = offer();
+        value.city = None;
+        value.currency = None;
+        value.categories.clear();
+        value.merchant_id = None;
+        value.redemption_start_at = Some(base - chrono::Duration::hours(1));
+        value.redemption_end_at = Some(
+            (base + chrono::Duration::hours(1))
+                .to_rfc3339()
+                .parse()
+                .ok()
+                .unwrap(),
+        );
+        assert_eq!(score(&wanted, &value, Uuid::from_u128(3), base), Some(100));
+        wanted.intended_redemption_at = Some(
+            (base
+                - chrono::Duration::days(3)
+                - chrono::Duration::hours(1)
+                - chrono::Duration::seconds(1))
+            .to_rfc3339(),
+        );
+        assert_eq!(score(&wanted, &value, Uuid::from_u128(3), base), Some(50));
+        wanted.intended_redemption_at =
+            Some((base + chrono::Duration::days(3) + chrono::Duration::seconds(1)).to_rfc3339());
+        assert_eq!(score(&wanted, &value, Uuid::from_u128(3), base), Some(75));
+        wanted.intended_redemption_at =
+            Some((base + chrono::Duration::days(14) + chrono::Duration::hours(1)).to_rfc3339());
+        assert_eq!(score(&wanted, &value, Uuid::from_u128(3), base), Some(25));
+        wanted.intended_redemption_at = Some(
+            (base
+                + chrono::Duration::days(14)
+                + chrono::Duration::hours(1)
+                + chrono::Duration::seconds(1))
+            .to_rfc3339(),
+        );
+        assert_eq!(score(&wanted, &value, Uuid::from_u128(3), base), Some(0));
     }
 }
