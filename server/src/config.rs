@@ -322,14 +322,14 @@ where
     }
 }
 
-fn required_url(name: &str) -> HttpResult<String> {
+fn _required_url(name: &str) -> HttpResult<String> {
     let value = required(name)?;
     reqwest::Url::parse(&value)
         .map(|_| value.clone())
         .map_err(|err| AppError::Config(format!("{name} must be a valid URL: {err}")))
 }
 
-fn optional_url(name: &str) -> HttpResult<Option<String>> {
+fn _optional_url(name: &str) -> HttpResult<Option<String>> {
     let Some(value) = optional(name) else {
         return Ok(None);
     };

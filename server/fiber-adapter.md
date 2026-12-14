@@ -122,3 +122,29 @@ repeat cancellation and restart recovery. The existing node/channel/funding
 requirements still apply. There is no buyer payment initiation, fiat funding,
 seller payout, merchant transfer enforcement, or cross-system atomic settlement
 in this adapter.
+
+## Live public-testnet check (2026-12-14)
+
+The documented public testnet RPC `http://18.163.221.211:8227` responded as
+Fiber node2, version `0.11.0-rc2`, with 29 channels and 22 peers. A real
+0.01 CKB (`0xf4240` shannon) SHA-256 hold invoice was accepted with the same
+parameters used by this adapter:
+
+- currency `Fibt`
+- payment hash supplied externally
+- `hash_algorithm: sha256`
+- invoice expiry `0x258` (600 seconds)
+- final TLC expiry `0x36ee800` (57,600,000 ms)
+- `allow_mpp: false`
+
+`get_invoice` returned the invoice as `Open`, with the expected hash, amount,
+currency, SHA-256 attribute, and payee key. This confirms live invoice creation
+and readback compatibility against that public node.
+
+The same public RPC returned `Access forbidden` for both `send_payment` and
+`cancel_invoice`. Therefore it cannot provide the independent payer or receiver
+control needed for an end-to-end Reworth settlement test. No funds moved. The
+invoice was not cancelled through that endpoint and should expire according to
+its 600-second invoice expiry. The public IP is an example endpoint, not a
+stable service guarantee; use a self-hosted funded payer/receiver pair or an
+authorized hosted node for the remaining validation.

@@ -1,0 +1,48 @@
+use crate::{matching::OfferFacts, trade::Listing};
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct OfferMetadata {
+    pub listing_id: Uuid,
+    pub version: i32,
+    pub title: Option<String>,
+    pub merchant_id: Option<Uuid>,
+    pub city: Option<String>,
+    pub currency: Option<String>,
+    pub categories: Vec<String>,
+    pub redemption_start_at: Option<String>,
+    pub redemption_end_at: Option<String>,
+}
+
+impl OfferMetadata {
+    pub fn facts(&self, listing: &Listing, available: bool) -> OfferFacts {
+        OfferFacts {
+            listing_id: listing.id,
+            seller_id: listing.seller_id,
+            city: self.city.clone(),
+            currency: self.currency.clone(),
+            categories: self.categories.clone(),
+            merchant_id: self.merchant_id,
+            amount_shannons: listing.amount_shannons.get(),
+            available,
+            expires_at: listing.expires_at,
+            redemption_start_at: self.redemption_start_at.as_deref().and_then(parse_time),
+            redemption_end_at: self.redemption_end_at.as_deref().and_then(parse_time),
+        }
+    }
+}
+
+#[async_trait]
+pub trait OfferMetadataStore: Send + Sync {
+    async fn current(&self, listing_id: Uuid) -> Result<Option<OfferMetadata>, String>;
+    async fn append(&self, metadata: OfferMetadata) -> Result<OfferMetadata, String>;
+}
+
+fn parse_time(value: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(value)
+        .ok()
+        .map(|v| v.with_timezone(&Utc))
+}

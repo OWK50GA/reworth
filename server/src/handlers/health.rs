@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
 
 use axum::{
     Json,
@@ -6,13 +6,13 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use object_store::ObjectStore;
+// use object_store::ObjectStore;
 use redis::{AsyncCommands, aio::ConnectionManager};
 use serde::Serialize;
 use sqlx::PgPool;
 
 use crate::state::AppState;
-use futures_util::StreamExt;
+// use futures_util::StreamExt;
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct HealthResponse {

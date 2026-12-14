@@ -11,3 +11,4 @@ pub fn health_routers() -> Router<AppState> {
 pub mod auth;
 
 pub mod marketplace;
+pub mod preferences;

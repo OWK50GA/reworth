@@ -65,6 +65,189 @@ and `expires_in: 900`. The current backend has no refresh tokens, password
 reset, email verification, MFA, or logout revocation. Seller and buyer IDs are
 always taken from the authenticated token, never the request body.
 
+## Onboarding contract (Steps 1–3)
+
+Onboarding explains the product before asking for preferences. The backend
+persists the current onboarding version and status per account.
+
+Use four short cards or screens with this copy:
+
+1. **Passes** — “A Pass is a prepaid service, ticket, membership, subscription,
+   or credit that you can use later.”
+2. **Offers** — “An Offer is a Pass someone has made available for another
+   member to buy.”
+3. **Resale** — “Resale lets you transfer an eligible Pass you own to someone
+   else through Reworth. The seller’s access is changed only after the payment
+   flow is confirmed.”
+4. **Redemption** — “Redemption is using a Pass. A redeemed Pass cannot be used
+   again in this MVP.”
+
+Do not mention Fiber, CKB, invoices, preimages, TLCs, or blockchain during this
+introduction. Those are implementation details, not consumer actions.
+
+The onboarding screen must provide:
+
+- `Continue` to move through the explanation cards.
+- `Skip` on every card.
+- A final `Finish` action after the last card.
+- A visible progress indicator.
+- A later `Review how Reworth works` action in Profile/Settings.
+
+Skipping is a valid outcome. It must not block browsing Offers or opening shared
+Offer links. The app should not repeatedly show onboarding after a user skips
+the current version.
+
+The frontend should model these states:
+
+```text
+not_started → in_progress → completed
+                 └────────→ skipped
+```
+
+The future persistence contract is versioned:
+
+```json
+{
+  "version": 1,
+  "status": "completed"
+}
+```
+
+Allowed statuses are `not_started`, `in_progress`, `completed`, and `skipped`.
+`version` identifies the explanation set the user saw. A future onboarding
+version may be shown again without invalidating the user's saved preferences.
+The server must derive the user identity from the access token; the client must
+not send `user_id`.
+
+After onboarding, collect only basic optional preferences:
+
+```json
+{
+  "city": "Lagos",
+  "timezone": "Africa/Lagos",
+  "currency": "NGN",
+  "categories": ["fitness", "coworking", "events"],
+  "merchant_ids": [],
+  "minimum_price": "0",
+  "maximum_price": "500000",
+  "availability_alerts_enabled": true,
+  "push_alerts_enabled": true,
+  "email_alerts_enabled": false,
+  "quiet_hours_start": "22:00",
+  "quiet_hours_end": "07:00"
+}
+```
+
+Every preference is optional. The frontend must allow the user to continue
+without selecting a city, category, merchant, price range, or notification
+channel. Do not ask for notification permission during the explanatory cards;
+ask at the point where the user enables alerts, and explain why permission is
+needed.
+
+Preferences must be editable later. Local guest choices may be held locally,
+but after login they should be merged deliberately with the server record rather
+than silently overwriting it. The server exposes:
+
+```text
+GET /v1/me/onboarding
+PUT /v1/me/onboarding
+GET /v1/me/preferences
+PUT /v1/me/preferences
+GET /v1/me/saved-searches
+POST /v1/me/saved-searches
+PUT /v1/me/saved-searches/<search_id>
+DELETE /v1/me/saved-searches/<search_id>
+```
+
+`GET` lazily creates an account's default record. `PUT` replaces the complete
+record and is idempotent. Onboarding `version` must be greater than zero;
+preference fields are validated and unknown JSON fields are rejected. Times use
+`HH:MM`, prices are non-negative decimal strings, and `currency` is a three
+letter uppercase code. A `422` response means the client should show the
+validation message and preserve the user's entered values. Keep the onboarding
+UI behind a small adapter so local guest state can later be merged deliberately
+with these authenticated records.
+
+Saved searches are the durable form of an availability preference. A saved
+search stores its own optional city, currency, categories, merchants, price
+range, `availability_only`, and `enabled` values. Use one when the user wants
+to be alerted when matching Offers become available. The list endpoint returns
+the authenticated user's searches only; search IDs must never be accepted from
+another account. Creating and updating a search uses this shape:
+
+```json
+{
+  "name": "Lagos fitness",
+  "city": "Lagos",
+  "currency": "NGN",
+  "categories": ["fitness"],
+  "merchant_ids": [],
+  "minimum_price": "0",
+  "maximum_price": "500000",
+  "intended_redemption_at": "2027-01-15T10:00:00Z",
+  "availability_only": true,
+  "enabled": true
+}
+```
+
+The current backend persists the preference and search definitions. Notification
+delivery and matching workers are a later step; the mobile app should still let
+users create, edit, disable, and delete searches now.
+
+`intended_redemption_at` is optional and uses RFC3339. When supplied, an Offer
+whose redemption window contains that timestamp receives full date credit. A
+nearby date receives partial credit (up to two weeks away); a distant or
+missing redemption window receives no date credit. This lets users find useful
+alternatives while still prioritizing Offers they can use on the intended date.
+
+Offer descriptive data is versioned separately from settlement state. Each
+metadata version includes the title, merchant, city, currency, categories, and
+redemption window. The settlement listing identity and expiry remain stable;
+publishing a metadata revision creates the next metadata version.
+
+The metadata persistence model is introduced by migration `0009_offer_metadata`
+and is exposed to backend code through the replaceable
+`OfferMetadataStore`. The matcher receives `Listing` plus the selected metadata
+version and converts them into its normalized `OfferFacts` input. Metadata
+versions are backend-owned; the mobile client should display the selected
+metadata but must not choose a version for settlement.
+
+### Offer ranking and availability alerts
+
+Reworth uses one explainable ranking function for both discovery and alerts. It
+does not require every saved-search field to match. Unspecified fields are
+ignored, and the remaining criteria contribute to a normalized score from 0 to
+100:
+
+| Signal | Weight |
+| --- | ---: |
+| Merchant match | 40 |
+| Category overlap | 25 |
+| City match | 20 |
+| Price proximity | 15 |
+
+Currency mismatches, expired Offers, unavailable entitlements, disabled saved
+searches, and the user's own Offers are excluded. Price proximity gives partial
+credit to an Offer just outside the preferred range, so the results remain
+useful when exact inventory is scarce.
+
+Discovery uses a score threshold of `40` and returns the highest-ranked results
+up to the requested page size. Availability alerts use the same score but a
+higher threshold of `75`. This keeps browsing broad while making alerts more
+selective without maintaining two different matching systems. The backend must
+deduplicate alerts by `(saved_search_id, listing_id)`, respect notification
+channels and quiet hours, and defer rather than discard a match during quiet
+hours.
+
+The shared scorer is implemented in `server/src/matching.rs` and currently has
+unit coverage for exact matches, partial matches, safety exclusions, ranking,
+and result caps. The current listing record still contains only its ID, owner,
+amount, and expiry; city, category, merchant, and currency metadata must be
+added to the Offer/catalog contract before listing publication can invoke the
+scorer or notification workers. Until then, the mobile client should treat the
+saved-search endpoints as persistence only and should not claim that alerts are
+being delivered.
+
 ## Browse Offers and Passes
 
 Use **Pass** for an owned transferable service and **Offer** for a marketplace
