@@ -54,6 +54,7 @@ impl Modify for SecurityAddon {
         ,crate::handlers::notifications::list,
         crate::handlers::notifications::mark_read,
         crate::handlers::notifications::mark_all_read
+        ,crate::handlers::guest::create
     ),
     components(
         schemas(crate::handlers::auth::Credentials, crate::auth::Session, crate::auth::User,
@@ -71,12 +72,14 @@ impl Modify for SecurityAddon {
             ,schemas(crate::offer::OfferMetadata)
             ,schemas(crate::notifications::Notification, crate::notifications::NotificationPage,
             crate::handlers::notifications::MarkAllResponse)
+            ,schemas(crate::handlers::guest::GuestSessionResponse)
     ),
     tags(
         (name = "Accounts", description = "Account registration and authentication"),
         (name = "Marketplace", description = "Listings, ownership-scoped entitlements and asynchronous checkout")
         ,(name = "Preferences", description = "Onboarding and availability preferences")
         ,(name = "Notifications", description = "Authenticated in-app notification inbox")
+        ,(name = "Guests", description = "Pseudonymous guest-session bootstrap")
     )
 )]
 pub struct ApiDoc;

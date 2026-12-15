@@ -10,11 +10,12 @@ use serde_json::{Value, json};
 use server::{
     adapters::{
         memory::MemoryPaymentRail, postgres::PostgresStore,
-        postgres_accounts::PostgresAccountStore, postgres_marketplace::PostgresMarketplaceRead,
-        postgres_trade::PostgresTradeRepository,
+        postgres_accounts::PostgresAccountStore, postgres_guest::PostgresGuestSessionStore,
+        postgres_marketplace::PostgresMarketplaceRead, postgres_trade::PostgresTradeRepository,
     },
     auth::AuthService,
     domain::{EntitlementId, TradeId},
+    guest::GuestSessionService,
     handlers::marketplace::{MarketplaceState, router},
     marketplace::MarketplaceService,
     ports::*,
@@ -126,6 +127,13 @@ impl Fixture {
         let app = router(MarketplaceState {
             auth,
             service: marketplace,
+            guests: Arc::new(
+                GuestSessionService::new(
+                    Arc::new(PostgresGuestSessionStore::new(db.pool.clone())),
+                    chrono::Duration::days(30),
+                )
+                .unwrap(),
+            ),
         });
         let seller = actors.remove(0);
         let buyer = actors.remove(0);

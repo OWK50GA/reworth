@@ -332,6 +332,26 @@ backend setup.
 
 ## Checkout and payment progress
 
+Pseudonymous checkout is supported through a guest session. Create one before
+starting a guest checkout:
+
+```http
+POST /v1/guest/session
+```
+
+The response contains a session ID, a one-time `guest_session` secret, and its
+expiry. Store the secret in protected device storage and send it on buyer trade
+requests:
+
+```http
+X-Guest-Session: <guest_session>
+```
+
+Guest and account credentials are mutually exclusive. Sellers and entitlement
+management remain account-only. Guest sessions are recognized pseudonymously;
+the raw secret is not persisted by the server. Losing both the device secret
+and any future recovery artifact means the guest cannot recover the checkout.
+
 ```http
 POST /v1/trades
 Authorization: Bearer <buyer token>
