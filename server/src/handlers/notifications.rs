@@ -5,7 +5,10 @@ use crate::{
 };
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, FromRef, Path, Query, State, rejection::QueryRejection},
+    extract::{
+        DefaultBodyLimit, FromRef, Path, Query, State,
+        rejection::{PathRejection, QueryRejection},
+    },
     http::{StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -72,12 +75,16 @@ pub async fn list(
         Err(e) => error(e),
     }
 }
-#[utoipa::path(post,path="/v1/me/notifications/{id}/read",params(("id"=Uuid,Path)),responses((status=200,body=crate::notifications::Notification),(status=401),(status=404),(status=503)),security(("bearerAuth"=[])),tag="Notifications")]
+#[utoipa::path(post,path="/v1/me/notifications/{id}/read",params(("id"=Uuid,Path)),responses((status=200,body=crate::notifications::Notification),(status=401),(status=404),(status=422,description="Invalid notification ID"),(status=503)),security(("bearerAuth"=[])),tag="Notifications")]
 pub async fn mark_read(
     AuthenticatedUser(user): AuthenticatedUser,
     State(state): State<NotificationState>,
-    Path(id): Path<Uuid>,
+    path: Result<Path<Uuid>, PathRejection>,
 ) -> Response {
+    let Path(id) = match path {
+        Ok(path) => path,
+        Err(_) => return error(NotificationError::Invalid("notification ID must be a UUID")),
+    };
     match state.service.mark_read(user.id, id).await {
         Ok(v) => response(StatusCode::OK, v),
         Err(e) => error(e),

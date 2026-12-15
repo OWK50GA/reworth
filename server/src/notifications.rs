@@ -63,7 +63,7 @@ impl NotificationService {
         Self { store }
     }
     pub async fn publish(&self, draft: NotificationDraft) -> NotificationResult<Notification> {
-        if draft.kind.trim().is_empty() || draft.kind.len() > 80 {
+        if draft.kind.trim().is_empty() || draft.kind.chars().count() > 80 {
             return Err(NotificationError::Invalid(
                 "notification kind must be 1 to 80 characters",
             ));

@@ -179,7 +179,7 @@ pub async fn list_saved_searches(
     }
 }
 
-#[utoipa::path(post,path="/v1/me/saved-searches",request_body=SavedSearchInput,responses((status=201,body=SavedSearch),(status=401),(status=422),(status=503)),security(("bearerAuth"=[])),tag="Preferences")]
+#[utoipa::path(post,path="/v1/me/saved-searches",request_body=SavedSearchInput,responses((status=201,body=SavedSearch),(status=401),(status=404),(status=422),(status=503)),security(("bearerAuth"=[])),tag="Preferences")]
 pub async fn create_saved_search(
     AuthenticatedUser(user): AuthenticatedUser,
     State(state): State<PreferencesState>,
@@ -216,7 +216,7 @@ pub async fn update_saved_search(
     }
 }
 
-#[utoipa::path(delete,path="/v1/me/saved-searches/{id}",responses((status=204),(status=401),(status=503)),security(("bearerAuth"=[])),tag="Preferences")]
+#[utoipa::path(delete,path="/v1/me/saved-searches/{id}",responses((status=204),(status=401),(status=422),(status=503)),security(("bearerAuth"=[])),tag="Preferences")]
 pub async fn delete_saved_search(
     AuthenticatedUser(user): AuthenticatedUser,
     State(state): State<PreferencesState>,
