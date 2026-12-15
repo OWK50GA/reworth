@@ -1,5 +1,7 @@
 use std::net::{IpAddr, SocketAddr};
 
+use sha2::{Digest, Sha256};
+
 use crate::{
     // auth::middleware::AuthPrincipal,
     cache,
@@ -8,7 +10,7 @@ use crate::{
 };
 use axum::{
     extract::{ConnectInfo, State},
-    http::Request,
+    http::{Method, Request},
     middleware::Next,
     response::Response,
 };
@@ -18,22 +20,17 @@ use redis::AsyncCommands;
 enum RateCategory {
     Other,
     Auth,
+    GuestSession,
+    GuestTrade,
+    GuestPoll,
+    GuestCancel,
+    Notifications,
     Ai,
     Render,
     ImageUpload,
 }
 
 impl RateCategory {
-    fn limit(self) -> u64 {
-        match self {
-            Self::Ai => 20,
-            Self::Render => 20,
-            Self::ImageUpload => 10,
-            Self::Other => 100,
-            Self::Auth => 10,
-        }
-    }
-
     fn key(self) -> &'static str {
         match self {
             Self::Ai => "ai",
@@ -41,6 +38,64 @@ impl RateCategory {
             Self::ImageUpload => "image_upload",
             Self::Other => "other",
             Self::Auth => "auth",
+            Self::GuestSession => "guest_session",
+            Self::GuestTrade => "guest_trade",
+            Self::GuestPoll => "guest_poll",
+            Self::GuestCancel => "guest_cancel",
+            Self::Notifications => "notifications",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct RateRule {
+    ip_limit: u64,
+    identity_limit: Option<u64>,
+}
+
+impl RateCategory {
+    fn rule(self, config: &crate::config::Config) -> RateRule {
+        match self {
+            Self::Auth => RateRule {
+                ip_limit: 10,
+                identity_limit: None,
+            },
+            Self::GuestSession => RateRule {
+                ip_limit: config.guest_session_rate_limit,
+                identity_limit: None,
+            },
+            Self::GuestTrade => RateRule {
+                ip_limit: config.guest_trade_ip_rate_limit,
+                identity_limit: Some(config.guest_trade_rate_limit),
+            },
+            Self::GuestPoll => RateRule {
+                ip_limit: config.guest_poll_ip_rate_limit,
+                identity_limit: Some(config.guest_poll_rate_limit),
+            },
+            Self::GuestCancel => RateRule {
+                ip_limit: config.guest_cancel_ip_rate_limit,
+                identity_limit: Some(config.guest_cancel_rate_limit),
+            },
+            Self::Notifications => RateRule {
+                ip_limit: config.notification_ip_rate_limit,
+                identity_limit: Some(config.notification_rate_limit),
+            },
+            Self::Ai => RateRule {
+                ip_limit: 20,
+                identity_limit: None,
+            },
+            Self::Render => RateRule {
+                ip_limit: 20,
+                identity_limit: None,
+            },
+            Self::ImageUpload => RateRule {
+                ip_limit: 10,
+                identity_limit: None,
+            },
+            Self::Other => RateRule {
+                ip_limit: 100,
+                identity_limit: None,
+            },
         }
     }
 }
@@ -56,34 +111,65 @@ pub async fn rate_limit(
         return Ok(next.run(request).await);
     }
 
-    let category = classify(path);
-    let principal = principal_key(
+    let category = classify(request.method(), path);
+    let ip_principal = principal_key(
         &request,
         state.config.trust_proxy_headers,
         &state.config.trusted_proxy_ips,
     );
-
-    let key = format!("seam:rate-limit:{}:{}", category.key(), principal);
-
     let mut redis = state.redis.clone();
-
-    let count = cache::increment_window(&mut redis, &key, 60).await?;
-
-    if count > category.limit() {
-        let ttl: i64 = redis.ttl(&key).await?;
-        let retry_after = ttl.max(1) as u64;
-
-        return Err(AppError::RateLimitExceeded {
-            retry_after_secs: retry_after,
-        });
+    let rule = category.rule(&state.config);
+    let window = state.config.rate_limit_window_seconds;
+    let ip_key = format!("reworth:rate-limit:{}:ip:{}", category.key(), ip_principal);
+    let ip_count = cache::increment_window(&mut redis, &ip_key, window).await?;
+    if ip_count > rule.ip_limit {
+        tracing::warn!(category = category.key(), "request rate limit exceeded");
+        return Err(rate_limited(&mut redis, &ip_key).await?);
+    }
+    if let Some(identity_limit) = rule.identity_limit
+        && let Some(identity) = request_identity(&request)
+    {
+        let identity_key = format!(
+            "reworth:rate-limit:{}:identity:{}",
+            category.key(),
+            identity
+        );
+        let identity_count = cache::increment_window(&mut redis, &identity_key, window).await?;
+        if identity_count > identity_limit {
+            tracing::warn!(category = category.key(), "identity rate limit exceeded");
+            return Err(rate_limited(&mut redis, &identity_key).await?);
+        }
     }
 
     Ok(next.run(request).await)
 }
 
-fn classify(path: &str) -> RateCategory {
+async fn rate_limited(
+    redis: &mut redis::aio::ConnectionManager,
+    key: &str,
+) -> HttpResult<AppError> {
+    let ttl: i64 = redis.ttl(key).await.map_err(AppError::from)?;
+    Ok(AppError::RateLimitExceeded {
+        retry_after_secs: ttl.max(1) as u64,
+    })
+}
+
+fn classify(method: &Method, path: &str) -> RateCategory {
     if matches!(path, "/v1/auth/register" | "/v1/auth/login") {
         RateCategory::Auth
+    } else if *method == Method::POST && path == "/v1/guest/session" {
+        RateCategory::GuestSession
+    } else if *method == Method::POST && path == "/v1/trades" {
+        RateCategory::GuestTrade
+    } else if *method == Method::GET && path.starts_with("/v1/trades/") {
+        RateCategory::GuestPoll
+    } else if *method == Method::POST
+        && path.starts_with("/v1/trades/")
+        && path.ends_with("/cancel")
+    {
+        RateCategory::GuestCancel
+    } else if path.starts_with("/v1/me/notifications") {
+        RateCategory::Notifications
     } else if path.starts_with("/api/v1/ai/") {
         RateCategory::Ai
     } else if path.starts_with("/api/v1/render/") {
@@ -93,6 +179,21 @@ fn classify(path: &str) -> RateCategory {
     } else {
         RateCategory::Other
     }
+}
+
+fn request_identity(request: &Request<axum::body::Body>) -> Option<String> {
+    let header = if request.headers().get_all("x-guest-session").iter().count() == 1 {
+        request.headers().get("x-guest-session")
+    } else if request.headers().get_all("authorization").iter().count() == 1 {
+        request.headers().get("authorization")
+    } else {
+        None
+    }?;
+    let value = header.to_str().ok()?;
+    if value.is_empty() || value.len() > 4096 {
+        return None;
+    }
+    Some(hex::encode(Sha256::digest(value.as_bytes())))
 }
 
 fn principal_key(
@@ -251,5 +352,40 @@ mod tests {
             principal_key(&request, true, &["10.0.0.10".parse().unwrap()]),
             "ip:203.0.113.20"
         );
+    }
+
+    #[test]
+    fn credential_rate_key_is_hashed_and_never_contains_the_secret() {
+        let mut request = request("10.0.0.10:4000".parse().unwrap(), None);
+        request
+            .headers_mut()
+            .insert("x-guest-session", "secret-value".parse().unwrap());
+        let key = request_identity(&request).unwrap();
+        assert_ne!(key, "secret-value");
+        assert_eq!(key.len(), 64);
+    }
+
+    #[test]
+    fn sensitive_routes_use_separate_rate_categories() {
+        assert!(matches!(
+            classify(&Method::POST, "/v1/guest/session"),
+            RateCategory::GuestSession
+        ));
+        assert!(matches!(
+            classify(&Method::POST, "/v1/trades"),
+            RateCategory::GuestTrade
+        ));
+        assert!(matches!(
+            classify(&Method::GET, "/v1/trades/123"),
+            RateCategory::GuestPoll
+        ));
+        assert!(matches!(
+            classify(&Method::POST, "/v1/trades/123/cancel"),
+            RateCategory::GuestCancel
+        ));
+        assert!(matches!(
+            classify(&Method::GET, "/v1/me/notifications"),
+            RateCategory::Notifications
+        ));
     }
 }

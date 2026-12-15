@@ -202,3 +202,58 @@ async fn cleanup_never_removes_a_pinned_guest_session() {
     );
     db.finish().await;
 }
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL via TEST_DATABASE_URL"]
+async fn checkout_activity_is_idempotent_and_pinned_sessions_cannot_revoke() {
+    let db = Database::new().await;
+    let guest_id = Uuid::new_v4();
+    let secret = "c".repeat(64);
+    sqlx::query("INSERT INTO guest_sessions (id,token_hash,expires_at,active_transaction_count) VALUES ($1,$2,$3,1)")
+        .bind(guest_id)
+        .bind(token_hash(&secret))
+        .bind(Utc::now() + Duration::hours(1))
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let guests = GuestSessionService::new(
+        Arc::new(PostgresGuestSessionStore::new(db.pool.clone())),
+        Duration::days(7),
+    )
+    .unwrap();
+    let trade_id = Uuid::new_v4();
+    guests
+        .record_trade_activity(
+            guest_id,
+            trade_id,
+            server::guest::GuestActivity::CheckoutStarted,
+        )
+        .await
+        .unwrap();
+    guests
+        .record_trade_activity(
+            guest_id,
+            trade_id,
+            server::guest::GuestActivity::CheckoutStarted,
+        )
+        .await
+        .unwrap();
+    let activity_count: i64 =
+        sqlx::query_scalar("SELECT activity_count FROM guest_sessions WHERE id=$1")
+            .bind(guest_id)
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(activity_count, 1);
+    assert!(matches!(
+        guests.revoke(&secret).await,
+        Err(server::guest::GuestError::Conflict)
+    ));
+    sqlx::query("UPDATE guest_sessions SET active_transaction_count=0 WHERE id=$1")
+        .bind(guest_id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    guests.revoke(&secret).await.unwrap();
+    db.finish().await;
+}

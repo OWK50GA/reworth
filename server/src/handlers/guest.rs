@@ -19,6 +19,52 @@ pub struct GuestSessionResponse {
     pub guest_session: String,
     pub expires_at: String,
 }
+#[utoipa::path(
+    post,
+    path="/v1/guest/session/revoke",
+    params(("X-Guest-Session"=String,Header,description="Guest secret to revoke")),
+    responses((status=204),(status=400),(status=404),(status=409),(status=503)),
+    tag="Guests"
+)]
+pub async fn revoke(
+    State(service): State<Arc<GuestSessionService>>,
+    headers: HeaderMap,
+) -> Response {
+    if headers.get_all("x-guest-session").iter().count() != 1 {
+        return response(
+            StatusCode::BAD_REQUEST,
+            serde_json::json!({"message":"X-Guest-Session is required","status":"400"}),
+        );
+    }
+    let Some(secret) = headers
+        .get("x-guest-session")
+        .and_then(|value| value.to_str().ok())
+    else {
+        return response(
+            StatusCode::BAD_REQUEST,
+            serde_json::json!({"message":"X-Guest-Session is required","status":"400"}),
+        );
+    };
+    match service.revoke(secret).await {
+        Ok(()) => (
+            StatusCode::NO_CONTENT,
+            [(header::CACHE_CONTROL, "no-store")],
+        )
+            .into_response(),
+        Err(GuestError::Invalid) => response(
+            StatusCode::NOT_FOUND,
+            serde_json::json!({"message":"invalid or expired guest session","status":"404"}),
+        ),
+        Err(GuestError::Conflict) => response(
+            StatusCode::CONFLICT,
+            serde_json::json!({"message":"guest session has an active checkout","status":"409"}),
+        ),
+        Err(_) => response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            serde_json::json!({"message":"guest session unavailable","status":"503"}),
+        ),
+    }
+}
 #[derive(Clone)]
 pub struct GuestState {
     pub auth: Arc<AuthService>,
@@ -113,6 +159,7 @@ pub fn router<S>(state: GuestState) -> Router<S> {
     Router::new()
         .route("/v1/guest/session", post(create))
         .route("/v1/guest/session/link", post(link))
+        .route("/v1/guest/session/revoke", post(revoke))
         .layer(DefaultBodyLimit::max(4 * 1024))
         .with_state(state)
 }

@@ -404,6 +404,14 @@ events already present in that inbox, and keeps trades and their audit records
 unchanged. If the guest still has an active trade, the session remains pinned
 until that trade reaches a terminal state.
 
+An idle guest session can be explicitly revoked:
+
+POST /v1/guest/session/revoke
+X-Guest-Session: <guest_session>
+
+Revocation returns `409` while a checkout is active. Invalid and revoked
+sessions use a generic error response.
+
 ```http
 POST /v1/trades
 Authorization: Bearer <buyer token>

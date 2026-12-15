@@ -57,7 +57,8 @@ impl Modify for SecurityAddon {
         crate::handlers::notifications::sync_saved,
         crate::handlers::notifications::unsave
         ,crate::handlers::guest::create,
-        crate::handlers::guest::link
+        crate::handlers::guest::link,
+        crate::handlers::guest::revoke
     ),
     components(
         schemas(crate::handlers::auth::Credentials, crate::auth::Session, crate::auth::User,

@@ -410,6 +410,7 @@ fn runtime_settings(url: String) -> server::runtime::RuntimeSettings {
         lease: Duration::from_secs(30),
         shutdown_timeout: Duration::from_secs(5),
         concurrency: 2,
+        guest_max_active_trades: 3,
     }
 }
 

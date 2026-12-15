@@ -15,10 +15,20 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub struct PostgresTradeRepository {
     pool: PgPool,
+    max_guest_active_trades: i32,
 }
 impl PostgresTradeRepository {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            max_guest_active_trades: 3,
+        }
+    }
+    pub fn with_guest_active_limit(pool: PgPool, max_guest_active_trades: u32) -> Self {
+        Self {
+            pool,
+            max_guest_active_trades: i32::try_from(max_guest_active_trades).unwrap_or(i32::MAX),
+        }
     }
 }
 
@@ -257,6 +267,16 @@ impl TradeRepository for PostgresTradeRepository {
             || entitlement.owner_id != listing.seller_id
             || listing.amount != request.expected_amount_shannons.to_string()
         {
+            return Err(PortError::Conflict);
+        }
+        let guest_active = sqlx::query_scalar::<_, i32>(
+            "SELECT active_transaction_count FROM guest_sessions WHERE id=$1 AND revoked_at IS NULL AND (expires_at>clock_timestamp() OR active_transaction_count>0) FOR UPDATE",
+        )
+        .bind(request.buyer_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        if guest_active.is_some_and(|count| count >= self.max_guest_active_trades) {
             return Err(PortError::Conflict);
         }
         sqlx::query("INSERT INTO trades (id, entitlement_id, seller_id, buyer_id, status) VALUES ($1,$2,$3,$4,'reserved')")

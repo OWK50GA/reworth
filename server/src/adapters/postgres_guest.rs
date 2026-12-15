@@ -60,14 +60,71 @@ impl GuestSessionStore for PostgresGuestSessionStore {
             .bind(token_hash).fetch_optional(&self.pool).await.map(|row| row.map(|row| GuestSession { id: row.id, expires_at: row.expires_at, last_meaningful_activity_at: row.last_meaningful_activity_at, activity_count: row.activity_count, activity_score: row.activity_score, consistency_score: row.consistency_score, active_transaction_count: row.active_transaction_count, linked_user_id: row.linked_user_id })).map_err(|_| GuestError::Unavailable)
     }
     async fn revoke(&self, id: Uuid) -> GuestResult<()> {
-        sqlx::query("UPDATE guest_sessions SET revoked_at=clock_timestamp() WHERE id=$1 AND revoked_at IS NULL").bind(id).execute(&self.pool).await.map_err(|_| GuestError::Unavailable)?;
-        Ok(())
+        let result = sqlx::query("UPDATE guest_sessions SET revoked_at=clock_timestamp() WHERE id=$1 AND revoked_at IS NULL AND active_transaction_count=0").bind(id).execute(&self.pool).await.map_err(|_| GuestError::Unavailable)?;
+        if result.rows_affected() == 1 {
+            return Ok(());
+        }
+        let active: Option<i32> = sqlx::query_scalar(
+            "SELECT active_transaction_count FROM guest_sessions WHERE id=$1 AND revoked_at IS NULL",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|_| GuestError::Unavailable)?;
+        if active.is_some_and(|count| count > 0) {
+            Err(GuestError::Conflict)
+        } else {
+            Err(GuestError::Invalid)
+        }
     }
     async fn record_activity(&self, id: Uuid, weight: i32) -> GuestResult<()> {
         let result = sqlx::query("UPDATE guest_sessions SET last_meaningful_activity_at=clock_timestamp(),activity_count=activity_count+1,activity_score=LEAST(83,activity_score+$2),consistency_score=LEAST(30,consistency_score+CASE WHEN last_meaningful_activity_at >= clock_timestamp()-interval '30 days' THEN 1 ELSE 0 END),expires_at=CASE WHEN active_transaction_count>0 THEN expires_at ELSE GREATEST(clock_timestamp()+interval '7 days',LEAST(clock_timestamp()+interval '90 days',clock_timestamp()+interval '7 days'+LEAST(activity_score+consistency_score+$2,83)*interval '1 day')) END WHERE id=$1 AND revoked_at IS NULL AND (expires_at>clock_timestamp() OR active_transaction_count>0)").bind(id).bind(weight).execute(&self.pool).await.map_err(|_| GuestError::Unavailable)?;
         if result.rows_affected() == 0 {
             return Err(GuestError::Invalid);
         }
+        Ok(())
+    }
+    async fn record_trade_activity(
+        &self,
+        id: Uuid,
+        trade_id: Uuid,
+        activity: crate::guest::GuestActivity,
+    ) -> GuestResult<()> {
+        let kind = match activity {
+            crate::guest::GuestActivity::CheckoutStarted => "checkout_started",
+            crate::guest::GuestActivity::TradePolled
+            | crate::guest::GuestActivity::TradeCancelled => {
+                return self.record_activity(id, activity.weight()).await;
+            }
+        };
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|_| GuestError::Unavailable)?;
+        let inserted = sqlx::query(
+            "INSERT INTO guest_activity_events (guest_session_id,trade_id,kind) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
+        )
+        .bind(id)
+        .bind(trade_id)
+        .bind(kind)
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| GuestError::Unavailable)?;
+        if inserted.rows_affected() == 0 {
+            tx.commit().await.map_err(|_| GuestError::Unavailable)?;
+            return Ok(());
+        }
+        let result = sqlx::query("UPDATE guest_sessions SET last_meaningful_activity_at=clock_timestamp(),activity_count=activity_count+1,activity_score=LEAST(83,activity_score+$2),consistency_score=LEAST(30,consistency_score+CASE WHEN last_meaningful_activity_at >= clock_timestamp()-interval '30 days' THEN 1 ELSE 0 END),expires_at=CASE WHEN active_transaction_count>0 THEN expires_at ELSE GREATEST(clock_timestamp()+interval '7 days',LEAST(clock_timestamp()+interval '90 days',clock_timestamp()+interval '7 days'+LEAST(activity_score+consistency_score+$2,83)*interval '1 day')) END WHERE id=$1 AND revoked_at IS NULL AND (expires_at>clock_timestamp() OR active_transaction_count>0)")
+            .bind(id)
+            .bind(activity.weight())
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| GuestError::Unavailable)?;
+        if result.rows_affected() == 0 {
+            return Err(GuestError::Invalid);
+        }
+        tx.commit().await.map_err(|_| GuestError::Unavailable)?;
         Ok(())
     }
     async fn pin_transaction(&self, id: Uuid) -> GuestResult<()> {

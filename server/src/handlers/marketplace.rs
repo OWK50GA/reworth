@@ -396,7 +396,7 @@ pub async fn create_trade(
     if buyer.is_guest() {
         let _ = state
             .guests
-            .record_activity(buyer.id(), GuestActivity::CheckoutStarted)
+            .record_trade_activity(buyer.id(), id, GuestActivity::CheckoutStarted)
             .await;
     }
     result.headers_mut().insert(
@@ -411,19 +411,23 @@ pub async fn trade(
     State(state): State<MarketplaceState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, ApiError> {
-    if buyer.is_guest() {
-        let _ = state
-            .guests
-            .record_activity(buyer.id(), GuestActivity::TradePolled)
-            .await;
+    let trade_id = TradeId(path(id)?);
+    let result = state.service.trade(trade_id, buyer.id()).await;
+    match result {
+        Ok(value) => {
+            if buyer.is_guest() {
+                let _ = state
+                    .guests
+                    .record_activity(buyer.id(), GuestActivity::TradePolled)
+                    .await;
+            }
+            Ok(response(StatusCode::OK, trade_response(value, buyer.id())))
+        }
+        Err(PortError::Forbidden) if buyer.is_guest() => {
+            Err(ApiError(StatusCode::NOT_FOUND, "resource not found"))
+        }
+        Err(error) => Err(error.into()),
     }
-    Ok(response(
-        StatusCode::OK,
-        trade_response(
-            state.service.trade(TradeId(path(id)?), buyer.id()).await?,
-            buyer.id(),
-        ),
-    ))
 }
 #[utoipa::path(post,path="/v1/trades/{id}/cancel",params(("id"=Uuid,Path),("X-Guest-Session"=Option<String>,Header,description="Pseudonymous buyer session; mutually exclusive with Bearer")),responses((status=202,description="Cancellation requested, not yet confirmed",body=TradeResponse),(status=200,description="Already cancelled",body=TradeResponse),(status=401,description="Account or guest session required"),(status=403,body=ApiErrorBody),(status=409,body=ApiErrorBody)),security(("bearerAuth"=[])),tag="Marketplace")]
 pub async fn cancel_trade(
@@ -431,18 +435,26 @@ pub async fn cancel_trade(
     State(state): State<MarketplaceState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, ApiError> {
+    let trade_id = TradeId(path(id)?);
+    let result = state.service.cancel(trade_id, buyer.id()).await;
+    let result = match result {
+        Ok(value) => value,
+        Err(PortError::Forbidden) if buyer.is_guest() => {
+            return Err(ApiError(StatusCode::NOT_FOUND, "resource not found"));
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let status = if result.phase == PurchasePhase::Cancelled {
+        StatusCode::OK
+    } else {
+        StatusCode::ACCEPTED
+    };
     if buyer.is_guest() {
         let _ = state
             .guests
             .record_activity(buyer.id(), GuestActivity::TradeCancelled)
             .await;
     }
-    let result = state.service.cancel(TradeId(path(id)?), buyer.id()).await?;
-    let status = if result.phase == PurchasePhase::Cancelled {
-        StatusCode::OK
-    } else {
-        StatusCode::ACCEPTED
-    };
     Ok(response(status, trade_response(result, buyer.id())))
 }
 

@@ -32,7 +32,7 @@ pub enum GuestActivity {
     TradeCancelled,
 }
 impl GuestActivity {
-    fn weight(self) -> i32 {
+    pub(crate) fn weight(self) -> i32 {
         match self {
             Self::CheckoutStarted => 3,
             Self::TradePolled => 1,
@@ -97,6 +97,12 @@ pub trait GuestSessionStore: Send + Sync {
     async fn resolve(&self, token_hash: &str) -> GuestResult<Option<GuestSession>>;
     async fn revoke(&self, id: Uuid) -> GuestResult<()>;
     async fn record_activity(&self, id: Uuid, weight: i32) -> GuestResult<()>;
+    async fn record_trade_activity(
+        &self,
+        id: Uuid,
+        trade_id: Uuid,
+        activity: GuestActivity,
+    ) -> GuestResult<()>;
     async fn pin_transaction(&self, id: Uuid) -> GuestResult<()>;
     async fn unpin_transaction(&self, id: Uuid) -> GuestResult<()>;
     async fn link_to_account(
@@ -145,6 +151,16 @@ impl GuestSessionService {
     }
     pub async fn record_activity(&self, id: Uuid, activity: GuestActivity) -> GuestResult<()> {
         self.store.record_activity(id, activity.weight()).await
+    }
+    pub async fn record_trade_activity(
+        &self,
+        id: Uuid,
+        trade_id: Uuid,
+        activity: GuestActivity,
+    ) -> GuestResult<()> {
+        self.store
+            .record_trade_activity(id, trade_id, activity)
+            .await
     }
     pub async fn pin_transaction(&self, id: Uuid) -> GuestResult<()> {
         self.store.pin_transaction(id).await
