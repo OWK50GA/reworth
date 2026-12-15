@@ -25,3 +25,4 @@ pub mod matching;
 pub mod notifications;
 pub mod offer;
 pub mod preferences;
+pub mod principal;
