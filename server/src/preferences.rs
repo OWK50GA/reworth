@@ -58,6 +58,8 @@ pub struct SavedSearch {
 pub enum PreferencesError {
     #[error("invalid preferences: {0}")]
     Invalid(&'static str),
+    #[error("saved search not found")]
+    NotFound,
     #[error("preferences unavailable")]
     Unavailable,
 }
@@ -207,7 +209,7 @@ fn validate(value: &Preferences) -> PreferencesResult<()> {
     if value
         .city
         .as_ref()
-        .is_some_and(|v| v.trim().is_empty() || v.len() > 120)
+        .is_some_and(|v| v.trim().is_empty() || v.chars().count() > 120)
     {
         return Err(PreferencesError::Invalid(
             "city must be 1 to 120 characters",
@@ -216,7 +218,7 @@ fn validate(value: &Preferences) -> PreferencesResult<()> {
     if value
         .timezone
         .as_ref()
-        .is_some_and(|v| v.trim().is_empty() || v.len() > 64)
+        .is_some_and(|v| v.trim().is_empty() || v.chars().count() > 64)
     {
         return Err(PreferencesError::Invalid(
             "timezone must be 1 to 64 characters",
@@ -235,7 +237,7 @@ fn validate(value: &Preferences) -> PreferencesResult<()> {
         || value
             .categories
             .iter()
-            .any(|v| v.trim().is_empty() || v.len() > 50)
+            .any(|v| v.trim().is_empty() || v.chars().count() > 50)
     {
         return Err(PreferencesError::Invalid(
             "categories must contain at most 20 non-empty values of 50 characters",
@@ -252,15 +254,23 @@ fn validate(value: &Preferences) -> PreferencesResult<()> {
             "merchant_ids must contain at most 100 values",
         ));
     }
-    for price in [&value.minimum_price, &value.maximum_price]
-        .into_iter()
-        .flatten()
+    let minimum = value
+        .minimum_price
+        .as_deref()
+        .map(parse_price)
+        .transpose()?;
+    let maximum = value
+        .maximum_price
+        .as_deref()
+        .map(parse_price)
+        .transpose()?;
+    if minimum
+        .zip(maximum)
+        .is_some_and(|(minimum, maximum)| minimum > maximum)
     {
-        if price.is_empty() || !price.bytes().all(|c| c.is_ascii_digit()) {
-            return Err(PreferencesError::Invalid(
-                "prices must be non-negative decimal integers",
-            ));
-        }
+        return Err(PreferencesError::Invalid(
+            "minimum_price must not exceed maximum_price",
+        ));
     }
     match (&value.quiet_hours_start, &value.quiet_hours_end) {
         (Some(start), Some(end)) if valid_time(start) && valid_time(end) => {}
@@ -272,6 +282,16 @@ fn validate(value: &Preferences) -> PreferencesResult<()> {
         }
     }
     Ok(())
+}
+fn parse_price(value: &str) -> PreferencesResult<u64> {
+    if value.is_empty() || !value.bytes().all(|c| c.is_ascii_digit()) {
+        return Err(PreferencesError::Invalid(
+            "prices must be non-negative decimal integers",
+        ));
+    }
+    value
+        .parse::<u64>()
+        .map_err(|_| PreferencesError::Invalid("price exceeds the supported range"))
 }
 fn valid_time(value: &str) -> bool {
     let mut p = value.split(':');

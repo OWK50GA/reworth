@@ -8,7 +8,10 @@ use crate::{
 };
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, FromRef, Path, State, rejection::JsonRejection},
+    extract::{
+        DefaultBodyLimit, FromRef, Path, State,
+        rejection::{JsonRejection, PathRejection},
+    },
     http::{StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, put},
@@ -73,6 +76,7 @@ fn response<T: serde::Serialize>(status: StatusCode, body: T) -> Response {
 fn error(error: PreferencesError) -> Response {
     let (status, message) = match error {
         PreferencesError::Invalid(m) => (StatusCode::UNPROCESSABLE_ENTITY, m),
+        PreferencesError::NotFound => (StatusCode::NOT_FOUND, "saved search not found"),
         PreferencesError::Unavailable => {
             (StatusCode::SERVICE_UNAVAILABLE, "preferences unavailable")
         }
@@ -191,13 +195,17 @@ pub async fn create_saved_search(
     }
 }
 
-#[utoipa::path(put,path="/v1/me/saved-searches/{id}",request_body=SavedSearchInput,responses((status=200,body=SavedSearch),(status=401),(status=422),(status=503)),security(("bearerAuth"=[])),tag="Preferences")]
+#[utoipa::path(put,path="/v1/me/saved-searches/{id}",request_body=SavedSearchInput,responses((status=200,body=SavedSearch),(status=401),(status=404),(status=422),(status=503)),security(("bearerAuth"=[])),tag="Preferences")]
 pub async fn update_saved_search(
     AuthenticatedUser(user): AuthenticatedUser,
     State(state): State<PreferencesState>,
-    Path(id): Path<Uuid>,
+    path: Result<Path<Uuid>, PathRejection>,
     body: Result<Json<SavedSearchInput>, JsonRejection>,
 ) -> Response {
+    let Path(id) = match path {
+        Ok(path) => path,
+        Err(_) => return error(PreferencesError::Invalid("saved search ID must be a UUID")),
+    };
     let body = match json(body) {
         Ok(v) => v,
         Err(r) => return r,
@@ -212,8 +220,12 @@ pub async fn update_saved_search(
 pub async fn delete_saved_search(
     AuthenticatedUser(user): AuthenticatedUser,
     State(state): State<PreferencesState>,
-    Path(id): Path<Uuid>,
+    path: Result<Path<Uuid>, PathRejection>,
 ) -> Response {
+    let Path(id) = match path {
+        Ok(path) => path,
+        Err(_) => return error(PreferencesError::Invalid("saved search ID must be a UUID")),
+    };
     match state.service.delete_saved_search(user.id, id).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => error(e),

@@ -43,7 +43,7 @@ password = unquote(parsed.password or "")
 database = parsed.path.lstrip("/")
 
 def emit(key, value):
-    if key in os.environ:
+    if os.environ.get(key):
         return
     print(f"export {key}={shlex.quote(value)}")
 
