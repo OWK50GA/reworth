@@ -279,6 +279,25 @@ GET /v1/me/entitlements?limit=20&after=<next_cursor>
 GET /v1/entitlements/<entitlement_id>
 ```
 
+### Shareable Offer links
+
+Every public Offer response includes a relative canonical share route:
+
+```json
+{"share_url":"/offers/<listing_id>"}
+```
+
+The mobile client prepends the configured public app origin and shares the
+resulting HTTPS URL, for example `https://reworth.app/offers/<listing_id>`.
+Configure Android App Links and iOS Universal Links for `/offers/*`; the web
+fallback should use the same path and call `GET /v1/listings/<listing_id>`.
+
+Opening a link does not require authentication. Viewing a public Offer is
+allowed, while checkout still sends the user through the authenticated flow.
+The API response contains public Offer data only. Expired, sold, unavailable,
+or missing Offers should render a terminal state rather than exposing payment,
+Fiber, credential, or seller-private information.
+
 Collection responses contain `items` and nullable `next_cursor`. Limits are
 1–100. Public results exclude expired, reserved, sold, redeemed, or otherwise
 invalid inventory. An entitlement belonging to another user is hidden.

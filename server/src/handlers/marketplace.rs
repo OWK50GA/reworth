@@ -169,6 +169,9 @@ pub struct ListingResponse {
     pub seller_id: Uuid,
     pub amount_shannons: String,
     pub asset: &'static str,
+    /// Relative canonical route. The mobile/web clients prepend the configured
+    /// public app origin for sharing and deep-link handling.
+    pub share_url: String,
     #[schema(format=DateTime)]
     pub expires_at: String,
 }
@@ -180,6 +183,7 @@ impl From<Listing> for ListingResponse {
             seller_id: value.seller_id,
             amount_shannons: value.amount_shannons.to_string(),
             asset: "CKB",
+            share_url: format!("/offers/{}", value.id),
             expires_at: value.expires_at.to_rfc3339(),
         }
     }

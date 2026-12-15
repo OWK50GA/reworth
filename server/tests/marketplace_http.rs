@@ -205,6 +205,7 @@ impl Fixture {
             .await;
         assert_eq!(response.status, StatusCode::CREATED, "{}", response.body);
         assert_eq!(response.location.unwrap(), format!("/v1/listings/{id}"));
+        assert_eq!(response.body["share_url"], format!("/offers/{id}"));
         (id, credential, body)
     }
     fn purchase_body(id: Uuid) -> Value {
@@ -800,6 +801,10 @@ fn openapi_documents_public_browse_and_protected_commands() {
     assert!(api["paths"]["/v1/trades"]["post"]["security"].is_array());
     assert_eq!(
         api["components"]["schemas"]["ListingResponse"]["properties"]["amount_shannons"]["type"],
+        "string"
+    );
+    assert_eq!(
+        api["components"]["schemas"]["ListingResponse"]["properties"]["share_url"]["type"],
         "string"
     );
 }
