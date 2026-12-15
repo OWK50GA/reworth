@@ -1,6 +1,7 @@
 use crate::{
     auth::AuthService,
     domain::{EntitlementId, EntitlementStatus, TradeId},
+    guest::GuestActivity,
     guest::GuestSessionService,
     handlers::auth::AuthenticatedUser,
     marketplace::*,
@@ -392,6 +393,12 @@ pub async fn create_trade(
         StatusCode::ACCEPTED
     };
     let mut result = response(status, trade_response(result, buyer.id()));
+    if buyer.is_guest() {
+        let _ = state
+            .guests
+            .record_activity(buyer.id(), GuestActivity::CheckoutStarted)
+            .await;
+    }
     result.headers_mut().insert(
         header::LOCATION,
         format!("/v1/trades/{id}").parse().unwrap(),
@@ -404,6 +411,12 @@ pub async fn trade(
     State(state): State<MarketplaceState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, ApiError> {
+    if buyer.is_guest() {
+        let _ = state
+            .guests
+            .record_activity(buyer.id(), GuestActivity::TradePolled)
+            .await;
+    }
     Ok(response(
         StatusCode::OK,
         trade_response(
@@ -418,6 +431,12 @@ pub async fn cancel_trade(
     State(state): State<MarketplaceState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, ApiError> {
+    if buyer.is_guest() {
+        let _ = state
+            .guests
+            .record_activity(buyer.id(), GuestActivity::TradeCancelled)
+            .await;
+    }
     let result = state.service.cancel(TradeId(path(id)?), buyer.id()).await?;
     let status = if result.phase == PurchasePhase::Cancelled {
         StatusCode::OK

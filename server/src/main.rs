@@ -8,8 +8,39 @@ use server::{
     state::AppState,
     telemetry::{init_tracing, shutdown_signal},
 };
-use std::{future::IntoFuture, path::Path, time::Duration};
+use std::{future::IntoFuture, path::Path, sync::Arc, time::Duration};
 use tokio::net::TcpListener;
+use tokio::sync::watch;
+
+async fn guest_cleanup_loop(
+    service: Arc<server::guest::GuestSessionService>,
+    mut stop: watch::Receiver<bool>,
+) {
+    let mut interval = tokio::time::interval(Duration::from_secs(60 * 60));
+    loop {
+        tokio::select! {
+            _ = interval.tick() => {
+                match service.cleanup().await {
+                    Ok(report) => {
+                        if report.deleted_sessions > 0 || report.deleted_notifications > 0 {
+                            tracing::info!(
+                                deleted_sessions = report.deleted_sessions,
+                                deleted_notifications = report.deleted_notifications,
+                                "guest notification cleanup completed"
+                            );
+                        }
+                    }
+                    Err(error) => tracing::warn!(%error, "guest notification cleanup failed"),
+                }
+            }
+            changed = stop.changed() => {
+                if changed.is_err() || *stop.borrow() {
+                    break;
+                }
+            }
+        }
+    }
+}
 
 #[tokio::main]
 async fn main() -> HttpResult<()> {
@@ -30,6 +61,7 @@ async fn main() -> HttpResult<()> {
     let port = config.port;
     let fiber_rpc_url = config.fiber_rpc_url.clone();
     let state = AppState::new(config, pool.clone(), redis, runtime.service.clone())?;
+    let guest_service = state.guests.clone();
     let app = build_app(state)?;
     // Bind before spawning workers so a failed HTTP startup processes no jobs.
     let listener = TcpListener::bind(("0.0.0.0", port)).await?;
@@ -40,6 +72,8 @@ async fn main() -> HttpResult<()> {
         "Reworth server started"
     );
     let mut workers = runtime.start()?;
+    let (guest_cleanup_stop, guest_cleanup_receiver) = watch::channel(false);
+    let guest_cleanup = tokio::spawn(guest_cleanup_loop(guest_service, guest_cleanup_receiver));
     let mut stop = workers.subscribe();
     let server = axum::serve(
         listener,
@@ -55,6 +89,7 @@ async fn main() -> HttpResult<()> {
         error=workers.wait_for_exit()=>(false,Err(error)),
     };
     workers.signal_shutdown();
+    guest_cleanup_stop.send_replace(true);
     let (worker_result, http_result) = tokio::join!(workers.shutdown(deadline), async {
         if server_finished {
             return Ok(());
@@ -73,6 +108,12 @@ async fn main() -> HttpResult<()> {
     outcome?;
     worker_result?;
     http_result?;
+    tokio::time::timeout(deadline, guest_cleanup)
+        .await
+        .map_err(|_| {
+            AppError::InternalServerError("guest cleanup shutdown deadline exceeded".into())
+        })?
+        .map_err(|_| AppError::InternalServerError("guest cleanup task failed".into()))?;
     close_result?;
     Ok(())
 }

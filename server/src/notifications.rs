@@ -12,16 +12,24 @@ pub struct Notification {
     pub body: String,
     pub data: Value,
     pub read_at: Option<String>,
+    pub saved: bool,
     pub created_at: String,
 }
 
 #[derive(Debug, Clone)]
 pub struct NotificationDraft {
-    pub user_id: Uuid,
+    pub recipient: NotificationRecipient,
     pub kind: String,
     pub title: String,
     pub body: String,
     pub data: Value,
+    pub trade_id: Option<Uuid>,
+    pub dedupe_key: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotificationRecipient {
+    Account(Uuid),
+    Guest(Uuid),
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -29,6 +37,12 @@ pub struct NotificationPage {
     pub items: Vec<Notification>,
     pub next_cursor: Option<Uuid>,
     pub unread_count: u64,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct NotificationSync {
+    pub saved: Vec<Notification>,
+    pub rejected_ids: Vec<Uuid>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -47,12 +61,26 @@ pub trait NotificationStore: Send + Sync {
     async fn create(&self, draft: NotificationDraft) -> NotificationResult<Notification>;
     async fn list(
         &self,
-        user_id: Uuid,
+        recipient: NotificationRecipient,
         after: Option<Uuid>,
         limit: u16,
     ) -> NotificationResult<NotificationPage>;
-    async fn mark_read(&self, user_id: Uuid, id: Uuid) -> NotificationResult<Notification>;
-    async fn mark_all_read(&self, user_id: Uuid) -> NotificationResult<u64>;
+    async fn mark_read(
+        &self,
+        recipient: NotificationRecipient,
+        id: Uuid,
+    ) -> NotificationResult<Notification>;
+    async fn mark_all_read(&self, recipient: NotificationRecipient) -> NotificationResult<u64>;
+    async fn sync_saved(
+        &self,
+        recipient: NotificationRecipient,
+        ids: Vec<Uuid>,
+    ) -> NotificationResult<NotificationSync>;
+    async fn unsave(
+        &self,
+        recipient: NotificationRecipient,
+        id: Uuid,
+    ) -> NotificationResult<Notification>;
 }
 
 pub struct NotificationService {
@@ -82,7 +110,7 @@ impl NotificationService {
     }
     pub async fn list(
         &self,
-        user_id: Uuid,
+        recipient: NotificationRecipient,
         after: Option<Uuid>,
         limit: u16,
     ) -> NotificationResult<NotificationPage> {
@@ -91,12 +119,35 @@ impl NotificationService {
                 "limit must be between 1 and 100",
             ));
         }
-        self.store.list(user_id, after, limit).await
+        self.store.list(recipient, after, limit).await
     }
-    pub async fn mark_read(&self, user_id: Uuid, id: Uuid) -> NotificationResult<Notification> {
-        self.store.mark_read(user_id, id).await
+    pub async fn mark_read(
+        &self,
+        recipient: NotificationRecipient,
+        id: Uuid,
+    ) -> NotificationResult<Notification> {
+        self.store.mark_read(recipient, id).await
     }
-    pub async fn mark_all_read(&self, user_id: Uuid) -> NotificationResult<u64> {
-        self.store.mark_all_read(user_id).await
+    pub async fn mark_all_read(&self, recipient: NotificationRecipient) -> NotificationResult<u64> {
+        self.store.mark_all_read(recipient).await
+    }
+    pub async fn sync_saved(
+        &self,
+        recipient: NotificationRecipient,
+        ids: Vec<Uuid>,
+    ) -> NotificationResult<NotificationSync> {
+        if ids.len() > 100 {
+            return Err(NotificationError::Invalid(
+                "at most 100 notification IDs may be synchronized",
+            ));
+        }
+        self.store.sync_saved(recipient, ids).await
+    }
+    pub async fn unsave(
+        &self,
+        recipient: NotificationRecipient,
+        id: Uuid,
+    ) -> NotificationResult<Notification> {
+        self.store.unsave(recipient, id).await
     }
 }
