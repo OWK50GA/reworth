@@ -194,6 +194,22 @@ The current backend persists the preference and search definitions. Notification
 delivery and matching workers are a later step; the mobile app should still let
 users create, edit, disable, and delete searches now.
 
+### In-app notifications
+
+The authenticated inbox is available independently of push notifications:
+
+```text
+GET  /v1/me/notifications?limit=20&after=<cursor>
+POST /v1/me/notifications/<notification_id>/read
+POST /v1/me/notifications/read-all
+```
+
+The feed response contains `items`, `next_cursor`, and `unread_count`. Each item
+contains a stable ID, kind, title, body, structured `data`, `read_at`, and
+`created_at`. Notification creation is backend-internal; the mobile client only
+reads and acknowledges notifications. Push delivery is intentionally deferred
+until after the hackathon.
+
 `intended_redemption_at` is optional and uses RFC3339. When supplied, an Offer
 whose redemption window contains that timestamp receives full date credit. A
 nearby date receives partial credit (up to two weeks away); a distant or
@@ -262,6 +278,25 @@ GET /v1/me/entitlements
 GET /v1/me/entitlements?limit=20&after=<next_cursor>
 GET /v1/entitlements/<entitlement_id>
 ```
+
+### Shareable Offer links
+
+Every public Offer response includes a relative canonical share route:
+
+```json
+{"share_url":"/offers/<listing_id>"}
+```
+
+The mobile client prepends the configured public app origin and shares the
+resulting HTTPS URL, for example `https://reworth.app/offers/<listing_id>`.
+Configure Android App Links and iOS Universal Links for `/offers/*`; the web
+fallback should use the same path and call `GET /v1/listings/<listing_id>`.
+
+Opening a link does not require authentication. Viewing a public Offer is
+allowed, while checkout still sends the user through the authenticated flow.
+The API response contains public Offer data only. Expired, sold, unavailable,
+or missing Offers should render a terminal state rather than exposing payment,
+Fiber, credential, or seller-private information.
 
 Collection responses contain `items` and nullable `next_cursor`. Limits are
 1–100. Public results exclude expired, reserved, sold, redeemed, or otherwise

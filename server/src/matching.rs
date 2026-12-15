@@ -110,14 +110,19 @@ pub fn score(
         .map(|v| v.with_timezone(&Utc))
     {
         possible += 20;
-        if let Some(actual) = offer.redemption_start_at.zip(offer.redemption_end_at) {
-            let distance = if wanted >= actual.0 && wanted <= actual.1 {
-                chrono::Duration::zero()
-            } else if wanted < actual.0 {
-                actual.0 - wanted
-            } else {
-                wanted - actual.1
-            };
+        let distance = match (offer.redemption_start_at, offer.redemption_end_at) {
+            (Some(start), Some(end)) if wanted >= start && wanted <= end => {
+                Some(chrono::Duration::zero())
+            }
+            (Some(start), Some(_end)) if wanted < start => Some(start - wanted),
+            (Some(_), Some(end)) => Some(wanted - end),
+            (Some(start), None) if wanted < start => Some(start - wanted),
+            (Some(_), None) => Some(chrono::Duration::zero()),
+            (None, Some(end)) if wanted > end => Some(wanted - end),
+            (None, Some(_)) => Some(chrono::Duration::zero()),
+            (None, None) => None,
+        };
+        if let Some(distance) = distance {
             earned += redemption_credit(distance);
         }
     }

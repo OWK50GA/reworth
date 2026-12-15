@@ -194,7 +194,7 @@ impl PreferencesStore for PostgresPreferencesStore {
             serde_json::to_value(&value.merchant_ids).map_err(|_| PreferencesError::Unavailable)?;
         let result=sqlx::query("UPDATE saved_searches SET name=$3,city=$4,currency=$5,categories=$6,merchant_ids=$7,minimum_price=$8,maximum_price=$9,intended_redemption_at=$10,availability_only=$11,enabled=$12,updated_at=now() WHERE user_id=$1 AND id=$2").bind(user_id).bind(id).bind(value.name).bind(value.city).bind(value.currency).bind(categories).bind(merchants).bind(value.minimum_price).bind(value.maximum_price).bind(parse_timestamp(value.intended_redemption_at.as_deref())).bind(value.availability_only).bind(value.enabled).execute(&self.pool).await.map_err(|_| PreferencesError::Unavailable)?;
         if result.rows_affected() == 0 {
-            return Err(PreferencesError::Invalid("saved search was not found"));
+            return Err(PreferencesError::NotFound);
         }
         self.saved_search_by_id(user_id, id).await
     }
@@ -210,6 +210,6 @@ impl PreferencesStore for PostgresPreferencesStore {
 }
 impl PostgresPreferencesStore {
     async fn saved_search_by_id(&self, user_id: Uuid, id: Uuid) -> PreferencesResult<SavedSearch> {
-        sqlx::query_as::<_, SavedSearchRow>("SELECT id,name,city,currency,categories,merchant_ids,minimum_price,maximum_price,intended_redemption_at,availability_only,enabled,created_at,updated_at FROM saved_searches WHERE user_id=$1 AND id=$2").bind(user_id).bind(id).fetch_one(&self.pool).await.map_err(|_| PreferencesError::Unavailable).and_then(saved_search)
+        sqlx::query_as::<_, SavedSearchRow>("SELECT id,name,city,currency,categories,merchant_ids,minimum_price,maximum_price,intended_redemption_at,availability_only,enabled,created_at,updated_at FROM saved_searches WHERE user_id=$1 AND id=$2").bind(user_id).bind(id).fetch_one(&self.pool).await.map_err(|error| match error { sqlx::Error::RowNotFound => PreferencesError::NotFound, _ => PreferencesError::Unavailable }).and_then(saved_search)
     }
 }
