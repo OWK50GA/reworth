@@ -18,7 +18,8 @@ pub struct GuestSessionPolicy {
 }
 impl GuestSessionPolicy {
     pub fn inactivity_window(self, activity_score: i32, consistency_score: i32) -> Duration {
-        let bonus = Duration::days(i64::from(activity_score.max(0) + consistency_score.max(0)));
+        let bonus =
+            Duration::days(i64::from(activity_score.max(0)) + i64::from(consistency_score.max(0)));
         (self.initial_inactivity + bonus)
             .max(self.minimum_inactivity)
             .min(self.maximum_inactivity)
@@ -72,6 +73,8 @@ pub enum GuestError {
     Configuration,
     #[error("guest session is already linked to another account")]
     Conflict,
+    #[error("guest session has an active transaction")]
+    ActiveTransaction,
 }
 pub type GuestResult<T> = Result<T, GuestError>;
 

@@ -55,7 +55,7 @@ pub async fn revoke(
             StatusCode::NOT_FOUND,
             serde_json::json!({"message":"invalid or expired guest session","status":"404"}),
         ),
-        Err(GuestError::Conflict) => response(
+        Err(GuestError::ActiveTransaction) => response(
             StatusCode::CONFLICT,
             serde_json::json!({"message":"guest session has an active checkout","status":"409"}),
         ),

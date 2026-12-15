@@ -57,15 +57,26 @@ impl IntoResponse for PrincipalRejection {
             PrincipalError::Account(_) => {
                 (StatusCode::UNAUTHORIZED, "invalid or expired access token")
             }
+            PrincipalError::Guest(GuestError::Unavailable) => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "guest session service unavailable; retry later",
+            ),
+            PrincipalError::Guest(GuestError::Invalid) => {
+                (StatusCode::UNAUTHORIZED, "invalid or expired guest session")
+            }
             PrincipalError::Guest(_) => {
                 (StatusCode::UNAUTHORIZED, "invalid or expired guest session")
             }
         };
-        (
+        let mut response = (
             status,
             axum::Json(json!({"message":message,"status":status.as_u16().to_string()})),
         )
-            .into_response()
+            .into_response();
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+        response
     }
 }
 

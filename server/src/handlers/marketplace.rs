@@ -277,13 +277,13 @@ pub fn router<S>(state: MarketplaceState) -> Router<S> {
         .with_state(state)
 }
 
-#[utoipa::path(get,path="/v1/me/entitlements",params(("limit"=Option<u16>,Query,description="1–100, default 20"),("after"=Option<Uuid>,Query)),responses((status=200,body=EntitlementsPage),(status=400,body=ApiErrorBody),(status=401,description="Authentication required")),security(("bearerAuth"=[])),tag="Marketplace")]
+#[utoipa::path(get,path="/v1/me/entitlements",params(("limit"=Option<u16>,Query,description="1–100, default 20"),("after"=Option<Uuid>,Query),("X-Guest-Session"=Option<String>,Header,description="Pseudonymous buyer session; mutually exclusive with Bearer")),responses((status=200,body=EntitlementsPage),(status=400,body=ApiErrorBody),(status=401,description="Account or guest session required")),security(("bearerAuth"=[])),tag="Marketplace")]
 pub async fn my_entitlements(
-    AuthenticatedUser(user): AuthenticatedUser,
+    buyer: BuyerPrincipal,
     State(state): State<MarketplaceState>,
     query: Result<Query<Pagination>, QueryRejection>,
 ) -> Result<Response, ApiError> {
-    let result = state.service.entitlements(user.id, page(query)?).await?;
+    let result = state.service.entitlements(buyer.id(), page(query)?).await?;
     Ok(response(
         StatusCode::OK,
         EntitlementsPage {
@@ -292,18 +292,19 @@ pub async fn my_entitlements(
         },
     ))
 }
-#[utoipa::path(get,path="/v1/entitlements/{id}",params(("id"=Uuid,Path)),responses((status=200,body=EntitlementResponse),(status=404,body=ApiErrorBody),(status=401,description="Authentication required")),security(("bearerAuth"=[])),tag="Marketplace")]
+#[utoipa::path(get,path="/v1/entitlements/{id}",params(("id"=Uuid,Path),("X-Guest-Session"=Option<String>,Header,description="Pseudonymous buyer session; mutually exclusive with Bearer")),responses((status=200,body=EntitlementResponse),(status=404,body=ApiErrorBody),(status=401,description="Account or guest session required")),security(("bearerAuth"=[])),tag="Marketplace")]
 pub async fn entitlement(
-    AuthenticatedUser(user): AuthenticatedUser,
+    buyer: BuyerPrincipal,
     State(state): State<MarketplaceState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, ApiError> {
+    let owner = buyer.id();
     Ok(response(
         StatusCode::OK,
         EntitlementResponse::from(
             state
                 .service
-                .entitlement(EntitlementId(path(id)?), user.id)
+                .entitlement(EntitlementId(path(id)?), owner)
                 .await?,
         ),
     ))
@@ -412,7 +413,10 @@ pub async fn trade(
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, ApiError> {
     let trade_id = TradeId(path(id)?);
-    let result = state.service.trade(trade_id, buyer.id()).await;
+    let result = state
+        .service
+        .trade_for_principal(trade_id, buyer.id(), buyer.is_guest())
+        .await;
     match result {
         Ok(value) => {
             if buyer.is_guest() {
@@ -436,7 +440,10 @@ pub async fn cancel_trade(
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, ApiError> {
     let trade_id = TradeId(path(id)?);
-    let result = state.service.cancel(trade_id, buyer.id()).await;
+    let result = state
+        .service
+        .cancel_for_principal(trade_id, buyer.id(), buyer.is_guest())
+        .await;
     let result = match result {
         Ok(value) => value,
         Err(PortError::Forbidden) if buyer.is_guest() => {
@@ -462,17 +469,19 @@ pub async fn cancel_trade(
     post,
     path = "/v1/entitlements/{id}/redeem",
     params(("id" = Uuid, Path)),
-    responses((status = 200, description = "Entitlement redeemed", body = EntitlementResponse), (status = 401, description = "Authentication required"), (status = 403, body = ApiErrorBody), (status = 404, body = ApiErrorBody), (status = 409, body = ApiErrorBody)),
+    params(("X-Guest-Session"=Option<String>,Header,description="Pseudonymous buyer session; mutually exclusive with Bearer")),
+    responses((status = 200, description = "Entitlement redeemed", body = EntitlementResponse), (status = 401, description = "Account or guest session required"), (status = 403, body = ApiErrorBody), (status = 404, body = ApiErrorBody), (status = 409, body = ApiErrorBody)),
     security(("bearerAuth"=[])), tag = "Marketplace"
 )]
 pub async fn redeem(
-    AuthenticatedUser(user): AuthenticatedUser,
+    buyer: BuyerPrincipal,
     State(state): State<MarketplaceState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, ApiError> {
     let id = EntitlementId(path(id)?);
-    state.service.redeem(id, user.id).await?;
-    let entitlement = state.service.entitlement(id, user.id).await?;
+    let owner = buyer.id();
+    state.service.redeem(id, owner).await?;
+    let entitlement = state.service.entitlement(id, owner).await?;
     Ok(response(
         StatusCode::OK,
         EntitlementResponse::from(entitlement),

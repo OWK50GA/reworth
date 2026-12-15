@@ -472,6 +472,13 @@ POST /v1/entitlements/<entitlement_id>/redeem
 Authorization: Bearer <owner token>
 ```
 
+Guest buyers omit Authorization and send:
+
+```http
+POST /v1/entitlements/<entitlement_id>/redeem
+X-Guest-Session: <guest_session>
+```
+
 The body is empty. A successful response returns the Pass with
 `status: "redeemed"`; a second attempt returns `409`. Do not display the
 internal `credential_id` as a QR code or merchant credential. Merchant operator

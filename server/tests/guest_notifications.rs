@@ -259,7 +259,7 @@ async fn checkout_activity_is_idempotent_and_pinned_sessions_cannot_revoke() {
     assert_eq!(activity_count, 1);
     assert!(matches!(
         guests.revoke(&secret).await,
-        Err(server::guest::GuestError::Conflict)
+        Err(server::guest::GuestError::ActiveTransaction)
     ));
     sqlx::query("UPDATE guest_sessions SET active_transaction_count=0 WHERE id=$1")
         .bind(guest_id)

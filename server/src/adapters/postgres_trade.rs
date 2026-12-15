@@ -335,6 +335,24 @@ impl TradeRepository for PostgresTradeRepository {
         row.domain()
     }
 
+    async fn get_purchase_for_principal(
+        &self,
+        id: TradeId,
+        actor: Uuid,
+        guest: bool,
+    ) -> PortResult<PurchaseState> {
+        let is_guest: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM guest_sessions WHERE id=$1)")
+                .bind(actor)
+                .fetch_one(&self.pool)
+                .await
+                .map_err(db_error)?;
+        if is_guest != guest {
+            return Err(PortError::Forbidden);
+        }
+        self.get_purchase(id, actor).await
+    }
+
     async fn cancel_purchase(&self, id: TradeId, buyer: Uuid) -> PortResult<PurchaseState> {
         let mut tx = self.pool.begin().await.map_err(db_error)?;
         let row = sqlx::query_as::<_, PurchaseRow>(&format!("{PURCHASE} FOR UPDATE OF c"))
@@ -355,6 +373,24 @@ impl TradeRepository for PostgresTradeRepository {
         result.cancel_requested = true;
         tx.commit().await.map_err(db_error)?;
         Ok(result)
+    }
+
+    async fn cancel_purchase_for_principal(
+        &self,
+        id: TradeId,
+        buyer: Uuid,
+        guest: bool,
+    ) -> PortResult<PurchaseState> {
+        let is_guest: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM guest_sessions WHERE id=$1)")
+                .bind(buyer)
+                .fetch_one(&self.pool)
+                .await
+                .map_err(db_error)?;
+        if is_guest != guest {
+            return Err(PortError::Forbidden);
+        }
+        self.cancel_purchase(id, buyer).await
     }
 
     async fn claim(&self, lease: Duration) -> PortResult<Option<TradeWork>> {

@@ -72,7 +72,7 @@ impl GuestSessionStore for PostgresGuestSessionStore {
         .await
         .map_err(|_| GuestError::Unavailable)?;
         if active.is_some_and(|count| count > 0) {
-            Err(GuestError::Conflict)
+            Err(GuestError::ActiveTransaction)
         } else {
             Err(GuestError::Invalid)
         }
