@@ -323,8 +323,10 @@ Configure Android App Links and iOS Universal Links for `/offers/*`; the web
 fallback should use the same path and call `GET /v1/listings/<listing_id>`.
 
 Opening a link does not require authentication. Viewing a public Offer is
-allowed, while checkout still sends the user through the authenticated flow.
-The API response contains public Offer data only. Expired, sold, unavailable,
+public, and checkout may use either an account token or a guest session created
+with POST /v1/guest/session. Saved searches, personalized alerts, account
+recovery, and seller operations remain account-only. The API response contains
+public Offer data only. Expired, sold, unavailable,
 or missing Offers should render a terminal state rather than exposing payment,
 Fiber, credential, or seller-private information.
 
@@ -419,6 +421,15 @@ Idempotency-Key: <new nonzero UUID>
 Content-Type: application/json
 ```
 
+For guest checkout, omit Authorization and send the guest secret instead:
+
+```http
+POST /v1/trades
+X-Guest-Session: <guest_session>
+Idempotency-Key: <new nonzero UUID>
+Content-Type: application/json
+```
+
 ```json
 {"listing_id":"<listing UUID>","expected_amount_shannons":"1000000"}
 ```
@@ -429,6 +440,8 @@ The normal response is `202 Accepted` with a `Location` header. Poll:
 GET /v1/trades/<trade_id>
 Authorization: Bearer <buyer or seller token>
 ```
+
+Guest buyers use X-Guest-Session for the same trade and cancellation routes.
 
 Statuses are:
 

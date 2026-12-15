@@ -144,11 +144,23 @@ async fn guest_saves_are_verified_and_notifications_migrate_idempotently() {
     assert_eq!(first.migrated_notifications, 1);
     let second = guests.link_to_account(&secret, user).await.unwrap();
     assert_eq!(second.migrated_notifications, 0);
+    service
+        .publish(NotificationDraft {
+            recipient: NotificationRecipient::Guest(guest_id),
+            kind: "payment_received".into(),
+            title: "Payment received".into(),
+            body: "Received after link".into(),
+            data: json!({}),
+            trade_id: None,
+            dedupe_key: Some("post-link-notification".into()),
+        })
+        .await
+        .unwrap();
     let account_page = service
         .list(NotificationRecipient::Account(user), None, 20)
         .await
         .unwrap();
-    assert_eq!(account_page.items.len(), 1);
+    assert_eq!(account_page.items.len(), 2);
     assert!(account_page.items[0].saved);
     assert_eq!(
         service

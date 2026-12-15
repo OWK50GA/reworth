@@ -1,6 +1,9 @@
 //! PostgreSQL integration coverage for the pseudonymous guest-session store.
-use chrono::Duration;
-use server::{adapters::postgres_guest::PostgresGuestSessionStore, guest::GuestSessionService};
+use chrono::{Duration, Utc};
+use server::{
+    adapters::postgres_guest::PostgresGuestSessionStore,
+    guest::{GuestSessionService, GuestSessionStore},
+};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -78,5 +81,21 @@ async fn guest_secret_resolves_until_revoked_and_is_not_stored_raw() {
     assert_eq!(stored.len(), 64);
     service.revoke(&secret).await.unwrap();
     assert!(service.resolve(&secret).await.is_err());
+    db.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL via TEST_DATABASE_URL"]
+async fn pinned_guest_session_resolves_with_a_finite_expiry() {
+    let db = Database::new().await;
+    let store = PostgresGuestSessionStore::new(db.pool.clone());
+    let service = GuestSessionService::new(Arc::new(store), Duration::hours(1)).unwrap();
+    let (session, secret) = service.create().await.unwrap();
+    let store = PostgresGuestSessionStore::new(db.pool.clone());
+    store.pin_transaction(session.id).await.unwrap();
+    let resolved = service.resolve(&secret).await.unwrap();
+    assert_eq!(resolved.id, session.id);
+    assert!(resolved.expires_at < Utc::now() + chrono::Duration::days(366 * 101));
+    store.unpin_transaction(session.id).await.unwrap();
     db.finish().await;
 }

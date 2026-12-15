@@ -41,13 +41,34 @@ const COLUMNS: &str = "id,kind,title,body,data,read_at,saved_at,created_at";
 impl NotificationStore for PostgresNotificationStore {
     async fn create(&self, draft: NotificationDraft) -> NotificationResult<Notification> {
         let id = Uuid::new_v4();
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|_| NotificationError::Unavailable)?;
         let (user_id, guest_session_id) = match draft.recipient {
             NotificationRecipient::Account(id) => (Some(id), None),
-            NotificationRecipient::Guest(id) => (None, Some(id)),
+            NotificationRecipient::Guest(id) => {
+                let linked_user_id: Option<Uuid> = sqlx::query_scalar(
+                    "SELECT linked_user_id FROM guest_sessions WHERE id=$1 FOR UPDATE",
+                )
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|_| NotificationError::Unavailable)?
+                .flatten();
+                match linked_user_id {
+                    Some(user_id) => (Some(user_id), None),
+                    None => (None, Some(id)),
+                }
+            }
         };
         sqlx::query("INSERT INTO notifications (id,user_id,guest_session_id,trade_id,dedupe_key,kind,title,body,data) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING")
             .bind(id).bind(user_id).bind(guest_session_id).bind(draft.trade_id).bind(draft.dedupe_key).bind(draft.kind).bind(draft.title).bind(draft.body).bind(draft.data)
-            .execute(&self.pool).await.map_err(|_| NotificationError::Unavailable)?;
+            .execute(&mut *tx).await.map_err(|_| NotificationError::Unavailable)?;
+        tx.commit()
+            .await
+            .map_err(|_| NotificationError::Unavailable)?;
         sqlx::query_as::<_, Row>(&format!("SELECT {COLUMNS} FROM notifications WHERE id=$1"))
             .bind(id)
             .fetch_one(&self.pool)
