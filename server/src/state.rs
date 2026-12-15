@@ -14,6 +14,7 @@ pub struct AppState {
     pub marketplace: Arc<crate::marketplace::MarketplaceService>,
     pub preferences: Arc<crate::preferences::PreferencesService>,
     pub notifications: Arc<crate::notifications::NotificationService>,
+    pub guests: Arc<crate::guest::GuestSessionService>,
     pub db: PgPool,
     pub redis: redis::aio::ConnectionManager,
     // pub storage: Arc<dyn ObjectStore>,
@@ -48,10 +49,20 @@ impl AppState {
         let notifications = Arc::new(crate::notifications::NotificationService::new(Arc::new(
             crate::adapters::postgres_notifications::PostgresNotificationStore::new(db.clone()),
         )));
+        let guests = Arc::new(
+            crate::guest::GuestSessionService::new(
+                Arc::new(
+                    crate::adapters::postgres_guest::PostgresGuestSessionStore::new(db.clone()),
+                ),
+                chrono::Duration::days(30),
+            )
+            .map_err(|error| crate::error::AppError::Config(error.to_string()))?,
+        );
         Ok(Self {
             marketplace,
             preferences,
             notifications,
+            guests,
             auth,
             trades,
             config: Arc::new(config),
@@ -71,5 +82,11 @@ impl axum::extract::FromRef<AppState> for Arc<crate::auth::AuthService> {
 impl axum::extract::FromRef<AppState> for Arc<crate::trade::TradeService> {
     fn from_ref(state: &AppState) -> Self {
         state.trades.clone()
+    }
+}
+
+impl axum::extract::FromRef<AppState> for Arc<crate::guest::GuestSessionService> {
+    fn from_ref(state: &AppState) -> Self {
+        state.guests.clone()
     }
 }

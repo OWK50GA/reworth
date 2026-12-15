@@ -19,8 +19,10 @@ pub mod auth;
 
 pub mod runtime;
 
+pub mod guest;
 pub mod marketplace;
 pub mod matching;
 pub mod notifications;
 pub mod offer;
 pub mod preferences;
+pub mod principal;
