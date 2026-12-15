@@ -194,6 +194,22 @@ The current backend persists the preference and search definitions. Notification
 delivery and matching workers are a later step; the mobile app should still let
 users create, edit, disable, and delete searches now.
 
+### In-app notifications
+
+The authenticated inbox is available independently of push notifications:
+
+```text
+GET  /v1/me/notifications?limit=20&after=<cursor>
+POST /v1/me/notifications/<notification_id>/read
+POST /v1/me/notifications/read-all
+```
+
+The feed response contains `items`, `next_cursor`, and `unread_count`. Each item
+contains a stable ID, kind, title, body, structured `data`, `read_at`, and
+`created_at`. Notification creation is backend-internal; the mobile client only
+reads and acknowledges notifications. Push delivery is intentionally deferred
+until after the hackathon.
+
 `intended_redemption_at` is optional and uses RFC3339. When supplied, an Offer
 whose redemption window contains that timestamp receives full date credit. A
 nearby date receives partial credit (up to two weeks away); a distant or

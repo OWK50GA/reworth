@@ -10,5 +10,6 @@ pub mod postgres_trade;
 pub mod postgres_accounts;
 
 pub mod postgres_marketplace;
+pub mod postgres_notifications;
 pub mod postgres_offer_metadata;
 pub mod postgres_preferences;

@@ -13,6 +13,7 @@ pub struct AppState {
     pub trades: Arc<crate::trade::TradeService>,
     pub marketplace: Arc<crate::marketplace::MarketplaceService>,
     pub preferences: Arc<crate::preferences::PreferencesService>,
+    pub notifications: Arc<crate::notifications::NotificationService>,
     pub db: PgPool,
     pub redis: redis::aio::ConnectionManager,
     // pub storage: Arc<dyn ObjectStore>,
@@ -44,9 +45,13 @@ impl AppState {
         let preferences = Arc::new(crate::preferences::PreferencesService::new(Arc::new(
             crate::adapters::postgres_preferences::PostgresPreferencesStore::new(db.clone()),
         )));
+        let notifications = Arc::new(crate::notifications::NotificationService::new(Arc::new(
+            crate::adapters::postgres_notifications::PostgresNotificationStore::new(db.clone()),
+        )));
         Ok(Self {
             marketplace,
             preferences,
+            notifications,
             auth,
             trades,
             config: Arc::new(config),
