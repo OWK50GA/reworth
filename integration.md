@@ -314,6 +314,10 @@ GET /v1/me/entitlements?limit=20&after=<next_cursor>
 GET /v1/entitlements/<entitlement_id>
 ```
 
+Each owned Pass contains `id`, `status`, and nullable `listing_id`. The listing
+ID remains present when its Offer has expired or sold, because each Pass can
+have only one listing record. Only the current owner can read these responses.
+
 ### Shareable Offer links
 
 Every public Offer response includes a relative canonical share route:

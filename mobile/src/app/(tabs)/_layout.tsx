@@ -42,8 +42,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="assets"
         options={{
-          href: apiConfigured ? null : "/assets",
-          title: "My Assets",
+          title: apiConfigured ? "My Passes" : "My Assets",
           tabBarIcon: ({ focused }) => (
             <Icon name="layers" color={focused ? colors.teal : colors.muted} />
           ),

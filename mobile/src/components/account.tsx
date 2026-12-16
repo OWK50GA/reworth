@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import Constants from "expo-constants";
 import { useFocusEffect, useRouter } from "expo-router";
 import { ApiError, type OnboardingStatus } from "../data/api";
 import { useOnboarding, useSavedSearches, useSaveOnboarding } from "../hooks/use-account";
@@ -11,6 +12,25 @@ import { Button, StatePanel } from "./ui";
 
 const guestOnboardingKey = "reworth.guest-onboarding.v1";
 type GuestOnboarding = { version: 1; status: OnboardingStatus };
+
+export function AppearanceChoices({ showError = true }: { showError?: boolean }) {
+  const { ui, appearance, setAppearance, storageError } = useTheme();
+  return (
+    <View style={{ gap: 10 }}>
+      <View style={[ui.row, { flexWrap: "wrap" }]}>
+        {(["system", "light", "dark"] as const).map((choice) => (
+          <Button
+            key={choice}
+            secondary={appearance !== choice}
+            label={`${appearance === choice ? "✓ " : ""}${choice[0].toUpperCase()}${choice.slice(1)}`}
+            onPress={() => setAppearance(choice)}
+          />
+        ))}
+      </View>
+      {showError && !!storageError && <ErrorText text={storageError} />}
+    </View>
+  );
+}
 
 export function AccountAuthScreen({ mode }: { mode: "sign-in" | "register" }) {
   const { ui } = useTheme();
@@ -93,6 +113,10 @@ export function LiveProfile() {
   }
   return (
     <Page title="Profile" showNotifications={false}>
+      <View style={ui.panel}>
+        <Text style={ui.heading}>Appearance</Text>
+        <AppearanceChoices />
+      </View>
       {status === "restoring" ? (
         <StatePanel title="Checking your account" message="Your saved session is being checked securely." />
       ) : status === "error" ? (
@@ -135,6 +159,18 @@ export function LiveProfile() {
           )}
         </>
       )}
+      <View style={ui.panel}>
+        <Text style={ui.heading}>Help</Text>
+        <Text style={ui.body}>My Passes shows Passes owned by this account. Open an available Pass without an Offer to publish it as an Offer.</Text>
+        <Text style={ui.body}>Appearance is stored on this device. Account preferences, currency choices, and saved searches are stored with your account.</Text>
+        <Text style={ui.body}>Checkout and Offer cancellation are not available yet.</Text>
+        <Text style={ui.muted}>Merchant following is not available until a merchant catalogue is connected.</Text>
+      </View>
+      <View style={ui.panel}>
+        <Text style={ui.heading}>About Reworth</Text>
+        <Text style={ui.body}>Reworth {Constants.expoConfig?.version ?? ""}</Text>
+        <Text style={ui.muted}>Discover and pass on unused prepaid services.</Text>
+      </View>
     </Page>
   );
 }

@@ -12,6 +12,10 @@ export type OffersPage = {
   items: Offer[];
   next_cursor: string | null;
 };
+export type OwnedPassStatus = "draft" | "available" | "reserved" | "sold" | "redeemed" | "expired";
+export type OwnedPass = { id: string; status: OwnedPassStatus; listing_id: string | null };
+export type OwnedPassesPage = { items: OwnedPass[]; next_cursor: string | null };
+export type PublishOfferInput = { entitlement_id: string; amount_shannons: string; expires_at: string };
 
 export type User = { id: string; email: string };
 export type SessionResponse = {
@@ -93,6 +97,7 @@ if (rawApiUrl) {
 }
 
 export const apiConfigured = rawApiUrl.length > 0;
+export const apiOrigin = apiBaseUrl;
 
 export function getApiConfigurationError() {
   return configurationError;
@@ -162,6 +167,7 @@ type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "DELETE";
   body?: unknown;
   token?: string;
+  idempotencyKey?: string;
 };
 
 async function request<T>(
@@ -169,7 +175,7 @@ async function request<T>(
   parse: (value: unknown) => T,
   options: RequestOptions = {},
 ): Promise<T> {
-  const { signal, method = "GET", body: requestBody, token } = options;
+  const { signal, method = "GET", body: requestBody, token, idempotencyKey } = options;
   if (configurationError) throw new ApiError(configurationError);
   if (signal?.aborted) throw new ApiError("Request cancelled.");
 
@@ -189,6 +195,7 @@ async function request<T>(
         Accept: "application/json",
         ...(requestBody === undefined ? {} : { "Content-Type": "application/json" }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
       ...(requestBody === undefined ? {} : { body: JSON.stringify(requestBody) }),
       signal: controller.signal,
@@ -233,6 +240,21 @@ export function listOffers(after?: string, signal?: AbortSignal) {
 
 export function getOffer(id: string, signal?: AbortSignal) {
   return request(`/v1/listings/${encodeURIComponent(id)}`, parseOffer, { signal });
+}
+
+function parseOwnedPass(value: unknown): OwnedPass {
+  if (!isRecord(value) || !isUuid(value.id) ||
+    !["draft", "available", "reserved", "sold", "redeemed", "expired"].includes(String(value.status)) ||
+    !(value.listing_id === null || isUuid(value.listing_id))) {
+    throw new ApiError("The server returned an invalid Pass.");
+  }
+  return { id: value.id, status: value.status as OwnedPassStatus, listing_id: value.listing_id as string | null };
+}
+function parseOwnedPassesPage(value: unknown): OwnedPassesPage {
+  if (!isRecord(value) || !Array.isArray(value.items) || !(value.next_cursor === null || isUuid(value.next_cursor))) {
+    throw new ApiError("The server returned an invalid Pass list.");
+  }
+  return { items: value.items.map(parseOwnedPass), next_cursor: value.next_cursor };
 }
 
 function parseUser(value: unknown): User {
@@ -355,4 +377,16 @@ export function formatOfferExpiry(timestamp: string) {
     timeStyle: "short",
     timeZone: "Africa/Lagos",
   });
+}
+
+export function listOwnedPasses(token: string, after?: string, signal?: AbortSignal) {
+  const query = new URLSearchParams({ limit: "20" });
+  if (after) query.set("after", after);
+  return request(`/v1/me/entitlements?${query}`, parseOwnedPassesPage, { signal, token });
+}
+export function getOwnedPass(token: string, id: string, signal?: AbortSignal) {
+  return request(`/v1/entitlements/${encodeURIComponent(id)}`, parseOwnedPass, { signal, token });
+}
+export function publishOffer(token: string, idempotencyKey: string, input: PublishOfferInput) {
+  return request("/v1/listings", parseOffer, { method: "POST", token, idempotencyKey, body: input });
 }

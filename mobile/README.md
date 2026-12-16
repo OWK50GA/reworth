@@ -23,12 +23,12 @@ for the host browser. Leave `EXPO_PUBLIC_API_URL` unset to use the local demo.
 EXPO_PUBLIC_API_URL=https://reworth-73ge.onrender.com/v1/
 ```
 
-The hosted API currently has no active Offers, so its empty response appears in
-Home and Explore. Both screens share cached pages, and `/offers/<uuid>` opens a
-public Offer. Live mode also supports account sign-in, onboarding, preferences
-and saved-search management. The backend persists alert choices and search
-definitions; matching and notification delivery are not active yet. Checkout
-remains in the demo flow only when live browsing is disabled.
+Home and Explore share cached Offer pages, and `/offers/<uuid>` opens a public
+Offer. Live mode also supports account sign-in, onboarding, preferences,
+saved-search management, owned Passes, and publishing an owned Pass as an Offer.
+The backend persists alert choices and search definitions; matching and
+notification delivery are not active yet. Checkout remains in the demo flow
+only when live browsing is disabled.
 Web sign-in lasts only until the page reloads. Native builds store the short-lived
 access token in SecureStore. The API does not currently issue refresh tokens or
 revoke sessions, so an expired token requires signing in again.

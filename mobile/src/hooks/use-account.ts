@@ -1,17 +1,21 @@
 import { useEffect } from "react";
 import { AppState } from "react-native";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ApiError,
   createSavedSearch,
   deleteSavedSearch,
+  getOwnedPass,
   getOnboarding,
   getPreferences,
   getSavedSearches,
   saveOnboarding,
   savePreferences,
   updateSavedSearch,
+  listOwnedPasses,
+  publishOffer,
   type OnboardingStatus,
+  type PublishOfferInput,
   type Preferences,
   type SavedSearchInput,
 } from "../data/api";
@@ -81,6 +85,41 @@ export function useSavedSearches() {
     queryKey: accountKey(session?.id ?? "", "saved-searches"),
     enabled: Boolean(session),
     queryFn: ({ signal }) => accountRequest(session!.id, (token) => getSavedSearches(token, signal)),
+  });
+}
+export function useOwnedPasses() {
+  const session = useSessionStore((state) => state.session);
+  return useInfiniteQuery({
+    queryKey: accountKey(session?.id ?? "", "passes"),
+    enabled: Boolean(session),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => accountRequest(session!.id, (token) => listOwnedPasses(token, pageParam, signal)),
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+  });
+}
+export function useOwnedPass(id: string | undefined) {
+  const session = useSessionStore((state) => state.session);
+  return useQuery({
+    queryKey: accountKey(session?.id ?? "", `pass:${id ?? ""}`),
+    enabled: Boolean(session && id),
+    queryFn: ({ signal }) => accountRequest(session!.id, (token) => getOwnedPass(token, id!, signal)),
+  });
+}
+export function usePublishOffer() {
+  const session = useSessionStore((state) => state.session);
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, input }: { key: string; input: PublishOfferInput }) => {
+      if (!session) throw new Error("Sign in to publish this Pass.");
+      return accountRequest(session.id, (token) => publishOffer(token, key, input));
+    },
+    onSuccess: (_offer, { input }) => {
+      if (session) {
+        void client.invalidateQueries({ queryKey: accountKey(session.id, "passes") });
+        void client.invalidateQueries({ queryKey: accountKey(session.id, `pass:${input.entitlement_id}`) });
+      }
+      void client.invalidateQueries({ queryKey: ["offers"] });
+    },
   });
 }
 export function useSaveSearch(editId?: string) {
