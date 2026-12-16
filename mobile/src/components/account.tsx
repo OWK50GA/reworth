@@ -7,6 +7,7 @@ import { ApiError, type OnboardingStatus } from "../data/api";
 import { useOnboarding, useSavedSearches, useSaveOnboarding } from "../hooks/use-account";
 import { useSessionStore } from "../state/session";
 import { useTheme } from "../theme";
+import { TradeRecoveryLinks } from "./live-checkout";
 import { Page, Field, ErrorText } from "./screens";
 import { Button, StatePanel } from "./ui";
 
@@ -137,6 +138,7 @@ export function LiveProfile() {
         </View>
       ) : (
         <>
+          <TradeRecoveryLinks />
           <View style={ui.panel}>
             <Text style={ui.heading}>{session.user.email}</Text>
             <Text style={ui.muted}>Signed in</Text>

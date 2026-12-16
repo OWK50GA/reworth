@@ -14,8 +14,12 @@ import {
   updateSavedSearch,
   listOwnedPasses,
   publishOffer,
+  cancelTrade,
+  createTrade,
+  getTrade,
   type OnboardingStatus,
   type PublishOfferInput,
+  type CreateTradeInput,
   type Preferences,
   type SavedSearchInput,
 } from "../data/api";
@@ -118,6 +122,47 @@ export function usePublishOffer() {
         void client.invalidateQueries({ queryKey: accountKey(session.id, "passes") });
         void client.invalidateQueries({ queryKey: accountKey(session.id, `pass:${input.entitlement_id}`) });
       }
+      void client.invalidateQueries({ queryKey: ["offers"] });
+    },
+  });
+}
+export function useTrade(id: string | undefined, enabled = true, poll = false) {
+  const session = useSessionStore((state) => state.session);
+  return useQuery({
+    queryKey: accountKey(session?.id ?? "", `trade:${id ?? ""}`),
+    enabled: Boolean(session && id && enabled),
+    queryFn: ({ signal }) => accountRequest(session!.id, (token) => getTrade(token, id!, signal)),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      if (!poll || !status || status === "completed" || status === "cancelled") return false;
+      return query.state.error ? 10_000 : 3_000;
+    },
+  });
+}
+export function useCreateTrade() {
+  const session = useSessionStore((state) => state.session);
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, input }: { key: string; input: CreateTradeInput }) => {
+      if (!session) throw new Error("Sign in to check out.");
+      return accountRequest(session.id, (token) => createTrade(token, key, input));
+    },
+    onSuccess: (trade) => {
+      if (session) client.setQueryData(accountKey(session.id, `trade:${trade.id}`), trade);
+      void client.invalidateQueries({ queryKey: ["offers"] });
+    },
+  });
+}
+export function useCancelTrade() {
+  const session = useSessionStore((state) => state.session);
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => {
+      if (!session) throw new Error("Sign in to cancel checkout.");
+      return accountRequest(session.id, (token) => cancelTrade(token, id));
+    },
+    onSuccess: (trade) => {
+      if (session) client.setQueryData(accountKey(session.id, `trade:${trade.id}`), trade);
       void client.invalidateQueries({ queryKey: ["offers"] });
     },
   });

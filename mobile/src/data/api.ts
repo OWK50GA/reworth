@@ -16,6 +16,14 @@ export type OwnedPassStatus = "draft" | "available" | "reserved" | "sold" | "red
 export type OwnedPass = { id: string; status: OwnedPassStatus; listing_id: string | null };
 export type OwnedPassesPage = { items: OwnedPass[]; next_cursor: string | null };
 export type PublishOfferInput = { entitlement_id: string; amount_shannons: string; expires_at: string };
+export type TradeStatus = "creating_invoice" | "awaiting_payment" | "settling" | "completing" | "completed" | "cancelling" | "cancelled";
+export type Trade = {
+  id: string; listing_id: string; entitlement_id: string; seller_id: string; buyer_id: string;
+  amount_shannons: string; asset: "CKB"; status: TradeStatus; unresolved: boolean;
+  cancellation_requested: boolean; reservation_expires_at: string;
+  payment_request: string | null; credential_id: string | null;
+};
+export type CreateTradeInput = { listing_id: string; expected_amount_shannons: string };
 
 export type User = { id: string; email: string };
 export type SessionResponse = {
@@ -160,6 +168,26 @@ function parseOffersPage(value: unknown): OffersPage {
     throw new ApiError("The server returned an invalid Offers page.");
   }
   return { items: value.items.map(parseOffer), next_cursor: value.next_cursor };
+}
+
+const tradeStatuses: TradeStatus[] = ["creating_invoice", "awaiting_payment", "settling", "completing", "completed", "cancelling", "cancelled"];
+function parseTrade(value: unknown): Trade {
+  if (!isRecord(value) || !isUuid(value.id) || !isUuid(value.listing_id) || !isUuid(value.entitlement_id) ||
+    !isUuid(value.seller_id) || !isUuid(value.buyer_id) || !isShannonAmount(value.amount_shannons) || value.amount_shannons === "0" ||
+    value.asset !== "CKB" || !tradeStatuses.includes(value.status as TradeStatus) ||
+    typeof value.unresolved !== "boolean" || typeof value.cancellation_requested !== "boolean" ||
+    typeof value.reservation_expires_at !== "string" || !Number.isFinite(Date.parse(value.reservation_expires_at)) ||
+    !(value.payment_request === null || typeof value.payment_request === "string") ||
+    !(value.credential_id === null || isUuid(value.credential_id))) {
+    throw new ApiError("The server returned invalid checkout details.");
+  }
+  return {
+    id: value.id, listing_id: value.listing_id, entitlement_id: value.entitlement_id,
+    seller_id: value.seller_id, buyer_id: value.buyer_id, amount_shannons: value.amount_shannons,
+    asset: "CKB", status: value.status as TradeStatus, unresolved: value.unresolved,
+    cancellation_requested: value.cancellation_requested, reservation_expires_at: value.reservation_expires_at,
+    payment_request: value.payment_request, credential_id: value.credential_id,
+  };
 }
 
 type RequestOptions = {
@@ -389,4 +417,13 @@ export function getOwnedPass(token: string, id: string, signal?: AbortSignal) {
 }
 export function publishOffer(token: string, idempotencyKey: string, input: PublishOfferInput) {
   return request("/v1/listings", parseOffer, { method: "POST", token, idempotencyKey, body: input });
+}
+export function createTrade(token: string, idempotencyKey: string, input: CreateTradeInput) {
+  return request("/v1/trades", parseTrade, { method: "POST", token, idempotencyKey, body: input });
+}
+export function getTrade(token: string, id: string, signal?: AbortSignal) {
+  return request(`/v1/trades/${encodeURIComponent(id)}`, parseTrade, { token, signal });
+}
+export function cancelTrade(token: string, id: string) {
+  return request(`/v1/trades/${encodeURIComponent(id)}/cancel`, parseTrade, { method: "POST", token });
 }

@@ -12,6 +12,7 @@ import { useOffer, useOffers } from "../hooks/use-offers";
 import { useTheme } from "../theme";
 import { Button, Skeleton, StatePanel } from "./ui";
 import { Page } from "./screens";
+import { useSessionStore } from "../state/session";
 
 export function LiveMarketplace({ explore = false }: { explore?: boolean }) {
   const { colors, ui } = useTheme();
@@ -107,6 +108,9 @@ export function LiveMarketplace({ explore = false }: { explore?: boolean }) {
 export function LiveOfferDetails({ id }: { id?: string }) {
   const { ui, colors } = useTheme();
   const now = useNow();
+  const router = useRouter();
+  const sessionStatus = useSessionStore((state) => state.status);
+  const session = useSessionStore((state) => state.session);
   const validId = Boolean(id && isOfferId(id));
   const query = useOffer(validId ? id : undefined);
   const offer = query.data;
@@ -141,17 +145,18 @@ export function LiveOfferDetails({ id }: { id?: string }) {
           message="This Offer is no longer available."
         />
       ) : offer ? (
-        <View style={ui.panel}>
-          <Text style={ui.eyebrow}>
-            OFFER · {offer.id.slice(0, 8).toUpperCase()}
-          </Text>
-          <Text style={[ui.title, { color: colors.teal }]}>
-            {formatShannons(offer.amount_shannons)}
-          </Text>
-          <Text style={ui.body}>
-            Available until {formatOfferExpiry(offer.expires_at)} WAT
-          </Text>
-        </View>
+        <>
+          <View style={ui.panel}>
+            <Text style={ui.eyebrow}>OFFER · {offer.id.slice(0, 8).toUpperCase()}</Text>
+            <Text style={[ui.title, { color: colors.teal }]}>{formatShannons(offer.amount_shannons)}</Text>
+            <Text style={ui.body}>Available until {formatOfferExpiry(offer.expires_at)} WAT</Text>
+          </View>
+          {offer.seller_id === session?.user.id ? <StatePanel title="This is your Offer" message="You can’t buy an Offer from your own account." />
+            : sessionStatus === "restoring" ? <StatePanel title="Checking sign-in" message="One moment." />
+              : <Button label={session ? "Buy Offer" : "Sign in to buy"} onPress={() => session
+                ? router.push({ pathname: "/checkout/[id]", params: { id: offer.id } })
+                : router.push("/sign-in")} />}
+        </>
       ) : null}
     </Page>
   );
