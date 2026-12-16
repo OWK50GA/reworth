@@ -64,6 +64,7 @@ The session response contains `user`, `access_token`, `token_type: "Bearer"`,
 and `expires_in: 900`. The current backend has no refresh tokens, password
 reset, email verification, MFA, or logout revocation. Seller and buyer IDs are
 always taken from the authenticated token, never the request body.
+Passwords must contain at least 6 characters and no more than 128 UTF-8 bytes.
 
 ## Onboarding contract (Steps 1–3)
 
