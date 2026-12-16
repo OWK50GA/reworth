@@ -815,6 +815,19 @@ fn openapi_documents_public_browse_and_protected_commands() {
         api["components"]["schemas"]["ListingResponse"]["properties"]["share_url"]["type"],
         "string"
     );
+    for property in ["status", "listed_at", "pass", "metadata"] {
+        assert!(
+            api["components"]["schemas"]["ListingResponse"]["properties"]
+                .get(property)
+                .is_some(),
+            "missing ListingResponse.{property}"
+        );
+    }
+    assert_eq!(
+        api["components"]["schemas"]["UnitPass"]["properties"]["type"]["type"],
+        "string"
+    );
+    assert!(api["components"]["schemas"]["OfferMedia"].is_object());
 }
 impl Database {
     async fn new() -> Self {

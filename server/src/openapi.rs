@@ -74,7 +74,8 @@ impl Modify for SecurityAddon {
             ,schemas(crate::preferences::Onboarding, crate::preferences::OnboardingStatus, crate::preferences::Preferences,
             crate::handlers::preferences::OnboardingUpdate, crate::handlers::preferences::PreferencesUpdate,
             crate::preferences::SavedSearch, crate::preferences::SavedSearchInput)
-            ,schemas(crate::offer::OfferMetadata)
+            ,schemas(crate::offer::OfferMetadata, crate::offer::OfferMerchant,
+                crate::offer::OfferMedia, crate::marketplace::UnitPass)
             ,schemas(crate::notifications::Notification, crate::notifications::NotificationPage,
             crate::notifications::NotificationSync, crate::handlers::notifications::MarkAllResponse,
             crate::handlers::notifications::SavedNotificationRequest)

@@ -5,9 +5,20 @@ set -euo pipefail
 # Never run against production unless explicitly overridden.
 : "${SEED_COUNT:=12}"
 : "${NODE_ENV:=staging}"
+: "${SEED_MEDIA:=true}"
+: "${MEDIA_OBJECT_PREFIX:=offers}"
 
 if ! [[ "$SEED_COUNT" =~ ^[0-9]+$ ]] || (( SEED_COUNT < 1 || SEED_COUNT > 100 )); then
   echo "SEED_COUNT must be an integer between 1 and 100" >&2
+  exit 2
+fi
+
+if [[ "$SEED_MEDIA" != "true" && "$SEED_MEDIA" != "false" ]]; then
+  echo "SEED_MEDIA must be true or false" >&2
+  exit 2
+fi
+if ! [[ "$MEDIA_OBJECT_PREFIX" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "$MEDIA_OBJECT_PREFIX" == *".."* || "$MEDIA_OBJECT_PREFIX" == *"//"* ]]; then
+  echo "MEDIA_OBJECT_PREFIX contains unsupported characters" >&2
   exit 2
 fi
 
@@ -56,6 +67,7 @@ DECLARE
     categories text[] := ARRAY['fitness', 'events', 'coworking', 'travel'];
     city text;
     category text;
+    media_key text;
 BEGIN
     SELECT id INTO seller FROM users WHERE email = 'frontend-seed-seller@reworth.local';
     IF seller IS NULL THEN
@@ -119,6 +131,19 @@ BEGIN
             clock_timestamp() + interval '60 days'
         )
         ON CONFLICT (listing_id, version) DO NOTHING;
+
+        IF '${SEED_MEDIA}' = 'true' THEN
+            media_key := '${MEDIA_OBJECT_PREFIX}/' || listing || '/cover.jpg';
+            INSERT INTO offer_media (
+                id, listing_id, metadata_version, object_key, media_type,
+                alt_text, position
+            ) VALUES (
+                md5('reworth-staging-seed-media-' || i)::uuid,
+                listing, 1, media_key, 'image/jpeg',
+                initcap(category) || ' Pass cover', 0
+            )
+            ON CONFLICT (listing_id, metadata_version, object_key) DO NOTHING;
+        END IF;
     END LOOP;
 END
 \$seed\$;
