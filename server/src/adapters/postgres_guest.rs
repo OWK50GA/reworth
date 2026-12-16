@@ -83,7 +83,7 @@ impl GuestSessionStore for PostgresGuestSessionStore {
                 SELECT id,
                     LEAST(83, activity_score + $2) AS next_activity_score,
                     LEAST(30, consistency_score + CASE
-                        WHEN last_meaningful_activity_at >= clock_timestamp() - interval '30 days'
+                        WHEN last_meaningful_activity_at::date < clock_timestamp()::date
                         THEN 1 ELSE 0 END) AS next_consistency_score
                 FROM guest_sessions
                 WHERE id = $1
@@ -158,7 +158,7 @@ impl GuestSessionStore for PostgresGuestSessionStore {
                 SELECT id,
                     LEAST(83, activity_score + $2) AS next_activity_score,
                     LEAST(30, consistency_score + CASE
-                        WHEN last_meaningful_activity_at >= clock_timestamp() - interval '30 days'
+                        WHEN last_meaningful_activity_at::date < clock_timestamp()::date
                         THEN 1 ELSE 0 END) AS next_consistency_score
                 FROM guest_sessions
                 WHERE id = $1
@@ -206,7 +206,7 @@ impl GuestSessionStore for PostgresGuestSessionStore {
         Ok(())
     }
     async fn unpin_transaction(&self, id: Uuid) -> GuestResult<()> {
-        let result = sqlx::query("UPDATE guest_sessions SET active_transaction_count=active_transaction_count-1,expires_at=CASE WHEN active_transaction_count>1 THEN expires_at ELSE GREATEST(last_meaningful_activity_at+interval '7 days',LEAST(last_meaningful_activity_at+interval '90 days',last_meaningful_activity_at+interval '7 days'+LEAST(activity_score+consistency_score,83)*interval '1 day')) END WHERE id=$1 AND revoked_at IS NULL AND active_transaction_count>0").bind(id).execute(&self.pool).await.map_err(|_| GuestError::Unavailable)?;
+        let result = sqlx::query("UPDATE guest_sessions SET active_transaction_count=active_transaction_count-1,expires_at=CASE WHEN active_transaction_count>1 THEN expires_at ELSE GREATEST(clock_timestamp()+interval '30 days',last_meaningful_activity_at+interval '7 days',LEAST(last_meaningful_activity_at+interval '90 days',last_meaningful_activity_at+interval '7 days'+LEAST(activity_score+consistency_score,83)*interval '1 day')) END WHERE id=$1 AND revoked_at IS NULL AND active_transaction_count>0").bind(id).execute(&self.pool).await.map_err(|_| GuestError::Unavailable)?;
         if result.rows_affected() == 0 {
             return Err(GuestError::Invalid);
         }

@@ -161,7 +161,13 @@ async fn guest_saves_are_verified_and_notifications_migrate_idempotently() {
         .await
         .unwrap();
     assert_eq!(account_page.items.len(), 2);
-    assert!(account_page.items.iter().any(|item| item.saved));
+    assert!(
+        account_page
+            .items
+            .iter()
+            .find(|item| item.id == payment.id)
+            .is_some_and(|item| item.saved)
+    );
     assert_eq!(
         service
             .list(NotificationRecipient::Guest(guest_id), None, 20)

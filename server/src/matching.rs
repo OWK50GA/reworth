@@ -300,6 +300,7 @@ mod tests {
         let now = Utc::now();
         let mut weaker = offer();
         weaker.merchant_id = None;
+        weaker.listing_id = Uuid::from_u128(2);
         let ranked = discovery(&search(), vec![weaker, offer()], Uuid::from_u128(3), now, 1);
         assert_eq!(ranked.len(), 1);
         assert_eq!(ranked[0].listing_id, Uuid::from_u128(1));

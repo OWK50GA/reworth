@@ -24,6 +24,14 @@ struct Database {
     pool: PgPool,
     admin: PgPool,
     schema: String,
+    cleanup_on_drop: bool,
+}
+
+async fn drop_schema(admin: &PgPool, schema: &str) -> Result<(), sqlx::Error> {
+    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(admin)
+        .await
+        .map(|_| ())
 }
 
 impl Database {
@@ -41,7 +49,7 @@ impl Database {
             .await
             .unwrap();
         let search_path = format!("SET search_path TO {schema}");
-        let pool = PgPoolOptions::new()
+        let pool = match PgPoolOptions::new()
             .max_connections(8)
             .after_connect(move |connection, _| {
                 let statement = search_path.clone();
@@ -52,24 +60,58 @@ impl Database {
             })
             .connect(&url)
             .await
-            .unwrap();
-        sqlx::migrate!("src/db/migrations")
-            .run(&pool)
-            .await
-            .unwrap();
+        {
+            Ok(pool) => pool,
+            Err(error) => {
+                if let Err(cleanup_error) = drop_schema(&admin, &schema).await {
+                    eprintln!("failed to clean up {schema}: {cleanup_error}");
+                }
+                panic!("failed to connect test pool: {error}");
+            }
+        };
+        if let Err(error) = sqlx::migrate!("src/db/migrations").run(&pool).await {
+            pool.close().await;
+            if let Err(cleanup_error) = drop_schema(&admin, &schema).await {
+                eprintln!("failed to clean up {schema}: {cleanup_error}");
+            }
+            panic!("failed to migrate test schema: {error}");
+        }
         Self {
             pool,
             admin,
             schema,
+            cleanup_on_drop: true,
         }
     }
-    async fn finish(self) {
+    async fn finish(mut self) {
+        self.cleanup_on_drop = false;
         self.pool.close().await;
-        sqlx::query(&format!("DROP SCHEMA {} CASCADE", self.schema))
-            .execute(&self.admin)
-            .await
-            .unwrap();
+        drop_schema(&self.admin, &self.schema).await.unwrap();
         self.admin.close().await;
+    }
+}
+
+impl Drop for Database {
+    fn drop(&mut self) {
+        if !self.cleanup_on_drop {
+            return;
+        }
+        let pool = self.pool.clone();
+        let admin = self.admin.clone();
+        let schema = self.schema.clone();
+        std::thread::spawn(move || {
+            let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            else {
+                return;
+            };
+            runtime.block_on(async move {
+                pool.close().await;
+                let _ = drop_schema(&admin, &schema).await;
+                admin.close().await;
+            });
+        });
     }
 }
 
