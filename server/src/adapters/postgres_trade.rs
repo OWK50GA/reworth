@@ -207,7 +207,7 @@ impl TradeRepository for PostgresTradeRepository {
         if entitlement.owner_id != listing.seller_id {
             return Err(PortError::Forbidden);
         }
-        if entitlement.status != EntitlementStatus::Available {
+        if entitlement.status != EntitlementStatus::Available || entitlement.remaining_units == 0 {
             return Err(PortError::Conflict);
         }
         let result = sqlx::query("INSERT INTO listings (id, entitlement_id, seller_id, amount_shannons, expires_at, status) SELECT $1, $2, $3, $4::text::numeric, $5, 'active' WHERE $5 > clock_timestamp()")
@@ -221,6 +221,15 @@ impl TradeRepository for PostgresTradeRepository {
     }
 
     async fn purchase(&self, request: Purchase, ttl: Duration) -> PortResult<PurchaseState> {
+        self.purchase_for_principal(request, false, ttl).await
+    }
+
+    async fn purchase_for_principal(
+        &self,
+        request: Purchase,
+        guest: bool,
+        ttl: Duration,
+    ) -> PortResult<PurchaseState> {
         let ttl = milliseconds(ttl)?;
         if ttl <= 0 {
             return Err(PortError::Conflict);
@@ -264,18 +273,26 @@ impl TradeRepository for PostgresTradeRepository {
         if listing.expired
             || listing.status != "active"
             || entitlement.status != EntitlementStatus::Available
+            || entitlement.remaining_units == 0
             || entitlement.owner_id != listing.seller_id
             || listing.amount != request.expected_amount_shannons.to_string()
         {
             return Err(PortError::Conflict);
         }
-        let guest_active = sqlx::query_scalar::<_, i32>(
-            "SELECT active_transaction_count FROM guest_sessions WHERE id=$1 AND revoked_at IS NULL AND (expires_at>clock_timestamp() OR active_transaction_count>0) FOR UPDATE",
-        )
-        .bind(request.buyer_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(db_error)?;
+        let guest_active = if guest {
+            Some(
+                sqlx::query_scalar::<_, i32>(
+                    "SELECT active_transaction_count FROM guest_sessions WHERE id=$1 AND revoked_at IS NULL AND (expires_at>clock_timestamp() OR active_transaction_count>0) FOR UPDATE",
+                )
+                .bind(request.buyer_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(db_error)?
+                .ok_or(PortError::Conflict)?,
+            )
+        } else {
+            None
+        };
         if guest_active.is_some_and(|count| count >= self.max_guest_active_trades) {
             return Err(PortError::Conflict);
         }
@@ -535,8 +552,11 @@ impl TradeRepository for PostgresTradeRepository {
         .execute(&mut *tx)
         .await
         .map_err(db_error)?;
-        sqlx::query("UPDATE entitlements SET owner_id = $2, status = 'sold', reservation_id = NULL WHERE id = $1")
+        let updated = sqlx::query("UPDATE entitlements SET owner_id = $2, status = 'sold', remaining_units = remaining_units - 1, reservation_id = NULL WHERE id = $1 AND remaining_units > 0")
             .bind(row.entitlement_id).bind(row.buyer_id).execute(&mut *tx).await.map_err(db_error)?;
+        if updated.rows_affected() != 1 {
+            return Err(PortError::Conflict);
+        }
         sqlx::query("UPDATE trades SET status = 'completed', credential_id = $2 WHERE id = $1")
             .bind(row.trade_id)
             .bind(credential_id)

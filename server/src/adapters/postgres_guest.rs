@@ -79,22 +79,13 @@ impl GuestSessionStore for PostgresGuestSessionStore {
     }
     async fn record_activity(&self, id: Uuid, weight: i32) -> GuestResult<()> {
         let result = sqlx::query(
-            "WITH next AS MATERIALIZED (
-                SELECT id,
-                    LEAST(83, activity_score + $2) AS next_activity_score,
-                    LEAST(30, consistency_score + CASE
-                        WHEN last_meaningful_activity_at::date < clock_timestamp()::date
-                        THEN 1 ELSE 0 END) AS next_consistency_score
-                FROM guest_sessions
-                WHERE id = $1
-                  AND revoked_at IS NULL
-                  AND (expires_at > clock_timestamp() OR active_transaction_count > 0)
-            )
-            UPDATE guest_sessions AS session
+            "UPDATE guest_sessions AS session
             SET last_meaningful_activity_at = clock_timestamp(),
                 activity_count = session.activity_count + 1,
-                activity_score = next.next_activity_score,
-                consistency_score = next.next_consistency_score,
+                activity_score = LEAST(83, session.activity_score + $2),
+                consistency_score = LEAST(30, session.consistency_score + CASE
+                    WHEN session.last_meaningful_activity_at::date < clock_timestamp()::date
+                    THEN 1 ELSE 0 END),
                 expires_at = CASE
                     WHEN session.active_transaction_count > 0 THEN session.expires_at
                     ELSE GREATEST(
@@ -103,14 +94,18 @@ impl GuestSessionStore for PostgresGuestSessionStore {
                             clock_timestamp() + interval '90 days',
                             clock_timestamp() + interval '7 days'
                                 + LEAST(
-                                    next.next_activity_score + next.next_consistency_score,
+                                    LEAST(83, session.activity_score + $2)
+                                        + LEAST(30, session.consistency_score + CASE
+                                            WHEN session.last_meaningful_activity_at::date < clock_timestamp()::date
+                                            THEN 1 ELSE 0 END),
                                     83
                                 ) * interval '1 day'
                         )
                     )
                 END
-            FROM next
-            WHERE session.id = next.id",
+            WHERE session.id = $1
+              AND session.revoked_at IS NULL
+              AND (session.expires_at > clock_timestamp() OR session.active_transaction_count > 0)",
         )
         .bind(id)
         .bind(weight)
@@ -154,22 +149,13 @@ impl GuestSessionStore for PostgresGuestSessionStore {
             return Ok(());
         }
         let result = sqlx::query(
-            "WITH next AS MATERIALIZED (
-                SELECT id,
-                    LEAST(83, activity_score + $2) AS next_activity_score,
-                    LEAST(30, consistency_score + CASE
-                        WHEN last_meaningful_activity_at::date < clock_timestamp()::date
-                        THEN 1 ELSE 0 END) AS next_consistency_score
-                FROM guest_sessions
-                WHERE id = $1
-                  AND revoked_at IS NULL
-                  AND (expires_at > clock_timestamp() OR active_transaction_count > 0)
-            )
-            UPDATE guest_sessions AS session
+            "UPDATE guest_sessions AS session
             SET last_meaningful_activity_at = clock_timestamp(),
                 activity_count = session.activity_count + 1,
-                activity_score = next.next_activity_score,
-                consistency_score = next.next_consistency_score,
+                activity_score = LEAST(83, session.activity_score + $2),
+                consistency_score = LEAST(30, session.consistency_score + CASE
+                    WHEN session.last_meaningful_activity_at::date < clock_timestamp()::date
+                    THEN 1 ELSE 0 END),
                 expires_at = CASE
                     WHEN session.active_transaction_count > 0 THEN session.expires_at
                     ELSE GREATEST(
@@ -178,14 +164,18 @@ impl GuestSessionStore for PostgresGuestSessionStore {
                             clock_timestamp() + interval '90 days',
                             clock_timestamp() + interval '7 days'
                                 + LEAST(
-                                    next.next_activity_score + next.next_consistency_score,
+                                    LEAST(83, session.activity_score + $2)
+                                        + LEAST(30, session.consistency_score + CASE
+                                            WHEN session.last_meaningful_activity_at::date < clock_timestamp()::date
+                                            THEN 1 ELSE 0 END),
                                     83
                                 ) * interval '1 day'
                         )
                     )
                 END
-            FROM next
-            WHERE session.id = next.id",
+            WHERE session.id = $1
+              AND session.revoked_at IS NULL
+              AND (session.expires_at > clock_timestamp() OR session.active_transaction_count > 0)",
         )
         .bind(id)
         .bind(activity.weight())

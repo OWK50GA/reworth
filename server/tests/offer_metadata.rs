@@ -101,12 +101,17 @@ async fn metadata_versions_persist_and_drive_redemption_date_matching() {
         listing_id,
         version: 1,
         title: Some("Gym pass".into()),
+        description: Some("Seven sessions".into()),
         merchant_id: None,
+        merchant: None,
         city: Some("Lagos".into()),
         currency: Some("NGN".into()),
         categories: vec!["fitness".into()],
+        redemption: Some("Present the Pass at reception".into()),
+        restrictions: Some("Lekki studio only".into()),
         redemption_start_at: Some((now - Duration::hours(1)).to_rfc3339()),
         redemption_end_at: Some((now + Duration::hours(3)).to_rfc3339()),
+        media: vec![],
     };
     store.append(first).await.unwrap();
     store
@@ -114,18 +119,29 @@ async fn metadata_versions_persist_and_drive_redemption_date_matching() {
             listing_id,
             version: 2,
             title: Some("Updated gym pass".into()),
+            description: Some("Updated description".into()),
             merchant_id: None,
+            merchant: None,
             city: Some("Lagos".into()),
             currency: Some("NGN".into()),
             categories: vec!["fitness".into(), "wellness".into()],
+            redemption: Some("Present the Pass at reception".into()),
+            restrictions: Some("Lekki studio only".into()),
             redemption_start_at: Some((now - Duration::hours(1)).to_rfc3339()),
             redemption_end_at: Some((now + Duration::hours(3)).to_rfc3339()),
+            media: vec![],
         })
         .await
         .unwrap();
     let current = store.current(listing_id).await.unwrap().unwrap();
     assert_eq!(current.version, 2);
     assert_eq!(current.title.as_deref(), Some("Updated gym pass"));
+    assert_eq!(current.description.as_deref(), Some("Updated description"));
+    assert_eq!(
+        current.redemption.as_deref(),
+        Some("Present the Pass at reception")
+    );
+    assert_eq!(current.restrictions.as_deref(), Some("Lekki studio only"));
 
     let preferences = PostgresPreferencesStore::new(db.pool.clone());
     let search = preferences

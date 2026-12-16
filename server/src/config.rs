@@ -76,6 +76,7 @@ pub struct Config {
 
     pub app_version: String,
     pub cors_origin: String,
+    pub media_public_base_url: Option<String>,
 }
 
 impl fmt::Debug for Config {
@@ -147,6 +148,7 @@ impl fmt::Debug for Config {
             .field("outbox_poll_interval_ms", &self.outbox_poll_interval_ms)
             .field("app_version", &self.app_version)
             .field("cors_origin", &self.cors_origin)
+            .field("media_public_base_url", &self.media_public_base_url)
             .finish()
     }
 }
@@ -238,6 +240,7 @@ impl Config {
 
         let app_version = env!("CARGO_PKG_VERSION").to_string();
         let cors_origin = optional_parse("CORS_ORIGIN", "*".to_string())?;
+        let media_public_base_url = optional("MEDIA_PUBLIC_BASE_URL");
 
         Ok(Self {
             node_env,
@@ -284,6 +287,7 @@ impl Config {
             outbox_poll_interval_ms,
             app_version,
             cors_origin,
+            media_public_base_url,
         })
     }
 

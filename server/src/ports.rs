@@ -34,6 +34,8 @@ pub struct Entitlement {
     pub owner_id: Uuid,
     pub status: EntitlementStatus,
     pub reservation: Option<Reservation>,
+    pub unit: String,
+    pub remaining_units: u64,
 }
 
 /// Credential metadata, not a bearer token. Token generation/hashing is deferred.

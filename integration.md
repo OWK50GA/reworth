@@ -247,9 +247,13 @@ missing redemption window receives no date credit. This lets users find useful
 alternatives while still prioritizing Offers they can use on the intended date.
 
 Offer descriptive data is versioned separately from settlement state. Each
-metadata version includes the title, merchant, city, currency, categories, and
-redemption window. The settlement listing identity and expiry remain stable;
-publishing a metadata revision creates the next metadata version.
+metadata version includes the title, description, merchant display JSON, city,
+currency, categories, redemption instructions, restrictions, and redemption
+window. It may also contain ordered `media` items with client-safe URLs and
+alt text. The settlement listing identity and expiry remain stable; publishing
+a metadata revision creates the next metadata version. Merchant display data is
+not a registered merchant profile and `verified` is only true when set by
+trusted backend provisioning.
 
 The metadata persistence model is introduced by migration `0009_offer_metadata`
 and is exposed to backend code through the replaceable
@@ -334,10 +338,21 @@ Collection responses contain `items` and nullable `next_cursor`. Limits are
 1–100. Public results exclude expired, reserved, sold, redeemed, or otherwise
 invalid inventory. An entitlement belonging to another user is hidden.
 
-Amounts are decimal strings in native CKB shannons. Listing responses include a
-nullable `metadata` object containing the latest title, merchant, city,
-currency, categories, and redemption window. The metadata endpoint returns the
+Amounts remain decimal strings in native CKB shannons; the mobile client should
+format them for display without treating them as JavaScript numbers. Listing
+responses include `status`, `listed_at`, a top-level `pass` object, and a
+nullable `metadata` object containing the latest descriptive fields. Read
+`pass.remaining` directly from the response; it is present even when
+`metadata` is null. A completed sale decrements `pass.remaining` atomically with the
+ownership transfer. The
+listing `expires_at` value is the purchase/listing expiry; it does not claim a
+verified expiry for the underlying Pass. The metadata endpoint returns the
 latest version by default or a requested positive version.
+
+Media URLs are emitted only when `MEDIA_PUBLIC_BASE_URL` is configured. The
+database stores object keys, while clients receive resolved URLs; clients must
+not construct storage URLs from internal keys. Uploading media is not a public
+endpoint yet and remains a controlled provisioning operation.
 
 ## Create an Offer
 
