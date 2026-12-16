@@ -33,6 +33,8 @@ struct EntitlementRow {
     reservation_id: Option<Uuid>,
     seller_id: Option<Uuid>,
     buyer_id: Option<Uuid>,
+    unit: String,
+    remaining_units: i64,
 }
 
 impl EntitlementRow {
@@ -53,11 +55,17 @@ impl EntitlementRow {
             }),
             None => None,
         };
+        let remaining_units = self
+            .remaining_units
+            .try_into()
+            .map_err(|_| PortError::Unavailable)?;
         Ok(Entitlement {
             id: EntitlementId(self.id),
             owner_id: self.owner_id,
             status,
             reservation,
+            unit: self.unit,
+            remaining_units,
         })
     }
 }
@@ -101,7 +109,7 @@ impl From<CredentialRow> for Credential {
     }
 }
 
-const ENTITLEMENT: &str = "SELECT e.id, e.owner_id, e.status, e.reservation_id, t.seller_id, t.buyer_id FROM entitlements e LEFT JOIN trades t ON t.id = e.reservation_id WHERE e.id = $1";
+const ENTITLEMENT: &str = "SELECT e.id, e.owner_id, e.status, e.reservation_id, t.seller_id, t.buyer_id, e.unit, e.remaining_units FROM entitlements e LEFT JOIN trades t ON t.id = e.reservation_id WHERE e.id = $1";
 
 pub(super) async fn lock_entitlement(
     connection: &mut PgConnection,
@@ -155,6 +163,9 @@ impl PostgresStore {
         if current.owner_id != owner_id || current.status != EntitlementStatus::Available {
             return Err(PortError::Conflict);
         }
+        if current.remaining_units == 0 {
+            return Err(PortError::Conflict);
+        }
         let existing = sqlx::query_as::<_, CredentialRow>("SELECT id, entitlement_id, owner_id, active FROM credentials WHERE entitlement_id = $1 AND active")
             .bind(id.0).fetch_optional(&mut *tx).await.map_err(db_error)?;
         let credential = match existing {
@@ -204,7 +215,7 @@ impl EntitlementStore for PostgresStore {
         if current.owner_id != request.seller_id {
             return Err(PortError::Forbidden);
         }
-        if current.status != EntitlementStatus::Available {
+        if current.status != EntitlementStatus::Available || current.remaining_units == 0 {
             return Err(PortError::Conflict);
         }
         sqlx::query("INSERT INTO trades (id, entitlement_id, seller_id, buyer_id, status) VALUES ($1, $2, $3, $4, 'reserved')")
@@ -306,8 +317,11 @@ impl EntitlementStore for PostgresStore {
             .map_err(db_error)?;
         sqlx::query("INSERT INTO credentials (id, entitlement_id, owner_id, active) VALUES ($1, $2, $3, true)")
             .bind(credential.id).bind(request.entitlement_id.0).bind(request.buyer_id).execute(&mut *tx).await.map_err(db_error)?;
-        sqlx::query("UPDATE entitlements SET owner_id = $2, status = 'sold', reservation_id = NULL WHERE id = $1")
+        let updated = sqlx::query("UPDATE entitlements SET owner_id = $2, status = 'sold', remaining_units = remaining_units - 1, reservation_id = NULL WHERE id = $1 AND remaining_units > 0")
             .bind(request.entitlement_id.0).bind(request.buyer_id).execute(&mut *tx).await.map_err(db_error)?;
+        if updated.rows_affected() != 1 {
+            return Err(PortError::Conflict);
+        }
         sqlx::query("UPDATE trades SET status = 'completed', credential_id = $2 WHERE id = $1")
             .bind(request.trade_id.0)
             .bind(credential.id)

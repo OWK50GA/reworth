@@ -75,9 +75,14 @@ BEGIN
         category := categories[((i - 1) % array_length(categories, 1)) + 1];
         amount := (1000000 + (i * 250000))::numeric;
 
-        INSERT INTO entitlements (id, owner_id, status, reservation_id)
-        VALUES (entitlement, seller, 'available', NULL)
-        ON CONFLICT (id) DO NOTHING;
+        INSERT INTO entitlements (id, owner_id, status, reservation_id, unit, remaining_units)
+        VALUES (entitlement, seller, 'available', NULL, 'sessions', 7)
+        ON CONFLICT (id) DO UPDATE
+        SET unit = EXCLUDED.unit,
+            remaining_units = CASE
+                WHEN entitlements.status = 'available' THEN EXCLUDED.remaining_units
+                ELSE entitlements.remaining_units
+            END;
 
         INSERT INTO credentials (id, entitlement_id, owner_id, active)
         SELECT md5('reworth-staging-seed-credential-' || i)::uuid, entitlement, seller, true
@@ -93,12 +98,23 @@ BEGIN
         ON CONFLICT (id) DO NOTHING;
 
         INSERT INTO offer_metadata_versions (
-            listing_id, version, title, merchant_id, city, currency, categories,
+            listing_id, version, title, description, merchant_id, merchant, city,
+            currency, categories, redemption_instructions, restrictions,
             redemption_start_at, redemption_end_at
         ) VALUES (
             listing, 1,
             initcap(category) || ' Pass in ' || city,
-            merchant, city, 'NGN', jsonb_build_array(category),
+            'Seven remaining gym-style sessions or credits for the seeded demo.',
+            merchant,
+            jsonb_build_object(
+                'id', merchant,
+                'name', initcap(category) || ' Demo Partner',
+                'location', city,
+                'verified', false
+            ),
+            city, 'NGN', jsonb_build_array(category),
+            'Present your Reworth Pass at the partner location.',
+            'Seed data for frontend staging only.',
             clock_timestamp() + interval '1 day',
             clock_timestamp() + interval '60 days'
         )

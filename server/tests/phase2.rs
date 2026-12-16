@@ -66,6 +66,14 @@ async fn purchase_rotates_credentials_and_retries_do_not_duplicate_transfer() {
             .owner_id,
         reservation.buyer_id
     );
+    assert_eq!(
+        store
+            .get(reservation.entitlement_id)
+            .await
+            .unwrap()
+            .remaining_units,
+        0
+    );
     assert!(
         !credentials
             .credential(seller_credential.id)

@@ -6,6 +6,7 @@ use crate::{
     trade::*,
 };
 use async_trait::async_trait;
+use serde::Serialize;
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -26,9 +27,17 @@ pub struct Page<T> {
     pub items: Vec<T>,
     pub next_cursor: Option<Uuid>,
 }
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct UnitPass {
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+    pub unit: String,
+    pub remaining: u64,
+}
 pub struct OwnedEntitlement {
     pub id: EntitlementId,
     pub status: EntitlementStatus,
+    pub pass: UnitPass,
 }
 
 #[async_trait]
@@ -43,6 +52,7 @@ pub trait MarketplaceRead: Send + Sync {
     /// Only currently available, unexpired, correctly owned listings are public.
     async fn listings(&self, page: PageRequest) -> PortResult<Page<Listing>>;
     async fn listing(&self, id: Uuid) -> PortResult<Listing>;
+    async fn unit_pass(&self, entitlement_id: EntitlementId) -> PortResult<UnitPass>;
 }
 
 pub struct MarketplaceService {
@@ -108,6 +118,9 @@ impl MarketplaceService {
     }
     pub async fn listing(&self, id: Uuid) -> PortResult<Listing> {
         self.reads.listing(id).await
+    }
+    pub async fn unit_pass(&self, entitlement_id: EntitlementId) -> PortResult<UnitPass> {
+        self.reads.unit_pass(entitlement_id).await
     }
     pub async fn offer_metadata(
         &self,

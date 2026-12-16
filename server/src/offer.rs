@@ -5,14 +5,28 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct OfferMerchant {
+    pub id: Option<Uuid>,
+    pub name: String,
+    pub location: Option<String>,
+    /// This is server-controlled display state. An unregistered seller must
+    /// not be able to set it to true through a future write endpoint.
+    pub verified: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct OfferMetadata {
     pub listing_id: Uuid,
     pub version: i32,
     pub title: Option<String>,
+    pub description: Option<String>,
     pub merchant_id: Option<Uuid>,
+    pub merchant: Option<OfferMerchant>,
     pub city: Option<String>,
     pub currency: Option<String>,
     pub categories: Vec<String>,
+    pub redemption: Option<String>,
+    pub restrictions: Option<String>,
     pub redemption_start_at: Option<String>,
     pub redemption_end_at: Option<String>,
 }

@@ -156,6 +156,7 @@ fn page(value: Result<Query<Pagination>, QueryRejection>) -> Result<PageRequest,
 pub struct EntitlementResponse {
     pub id: Uuid,
     pub status: &'static str,
+    pub pass: UnitPass,
 }
 impl From<OwnedEntitlement> for EntitlementResponse {
     fn from(value: OwnedEntitlement) -> Self {
@@ -169,6 +170,7 @@ impl From<OwnedEntitlement> for EntitlementResponse {
                 EntitlementStatus::Redeemed => "redeemed",
                 EntitlementStatus::Expired => "expired",
             },
+            pass: value.pass,
         }
     }
 }
@@ -183,6 +185,7 @@ pub struct ListingResponse {
     /// public app origin for sharing and deep-link handling.
     pub share_url: String,
     pub metadata: Option<OfferMetadata>,
+    pub pass: Option<UnitPass>,
     #[schema(format=DateTime)]
     pub expires_at: String,
 }
@@ -196,14 +199,20 @@ impl From<Listing> for ListingResponse {
             asset: "CKB",
             share_url: format!("/offers/{}", value.id),
             metadata: None,
+            pass: None,
             expires_at: value.expires_at.to_rfc3339(),
         }
     }
 }
 impl ListingResponse {
-    fn with_metadata(value: Listing, metadata: Option<OfferMetadata>) -> Self {
+    fn with_metadata_and_pass(
+        value: Listing,
+        metadata: Option<OfferMetadata>,
+        pass: UnitPass,
+    ) -> Self {
         let mut response = Self::from(value);
         response.metadata = metadata;
+        response.pass = Some(pass);
         response
     }
 }
@@ -329,7 +338,10 @@ pub async fn listings(
     let mut items = Vec::with_capacity(result.items.len());
     for listing in result.items {
         let metadata = state.service.offer_metadata(listing.id, None).await?;
-        items.push(ListingResponse::with_metadata(listing, metadata));
+        let pass = state.service.unit_pass(listing.entitlement_id).await?;
+        items.push(ListingResponse::with_metadata_and_pass(
+            listing, metadata, pass,
+        ));
     }
     Ok(response(
         StatusCode::OK,
@@ -346,9 +358,10 @@ pub async fn listing(
 ) -> Result<Response, ApiError> {
     let listing = state.service.listing(path(id)?).await?;
     let metadata = state.service.offer_metadata(listing.id, None).await?;
+    let pass = state.service.unit_pass(listing.entitlement_id).await?;
     Ok(response(
         StatusCode::OK,
-        ListingResponse::with_metadata(listing, metadata),
+        ListingResponse::with_metadata_and_pass(listing, metadata, pass),
     ))
 }
 #[derive(Deserialize)]
@@ -407,7 +420,11 @@ pub async fn create_listing(
             expires_at,
         })
         .await?;
-    let mut result = response(StatusCode::CREATED, ListingResponse::from(listing));
+    let pass = state.service.unit_pass(listing.entitlement_id).await?;
+    let mut result = response(
+        StatusCode::CREATED,
+        ListingResponse::with_metadata_and_pass(listing, None, pass),
+    );
     result.headers_mut().insert(
         header::LOCATION,
         format!("/v1/listings/{id}").parse().unwrap(),

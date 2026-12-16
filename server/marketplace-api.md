@@ -136,6 +136,10 @@ Listing responses include the latest versioned Offer metadata when available.
 The metadata endpoint can return a specific positive version with
 `?version=2`; omitting the query returns the latest version. Metadata is
 descriptive catalog data and does not alter settlement identity or ownership.
+The response also includes the MVP unit-based Pass descriptor with
+`type: "unit_based"`, its unit, and remaining count. A successful sale decrements that count atomically with the
+ownership transfer. `expires_at` remains the listing purchase expiry; the
+backend does not currently verify an underlying Pass expiry.
 Entitlements must be
 provisioned through a controlled process for the authenticated seller's user ID;
 there is deliberately no public endpoint to invent ownership. Existing arbitrary

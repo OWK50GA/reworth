@@ -247,9 +247,12 @@ missing redemption window receives no date credit. This lets users find useful
 alternatives while still prioritizing Offers they can use on the intended date.
 
 Offer descriptive data is versioned separately from settlement state. Each
-metadata version includes the title, merchant, city, currency, categories, and
-redemption window. The settlement listing identity and expiry remain stable;
-publishing a metadata revision creates the next metadata version.
+metadata version includes the title, description, merchant display JSON, city,
+currency, categories, redemption instructions, restrictions, and redemption
+window. The settlement listing identity and expiry remain stable; publishing a
+metadata revision creates the next metadata version. Merchant display data is
+not a registered merchant profile and `verified` is only true when set by
+trusted backend provisioning.
 
 The metadata persistence model is introduced by migration `0009_offer_metadata`
 and is exposed to backend code through the replaceable
@@ -335,8 +338,12 @@ Collection responses contain `items` and nullable `next_cursor`. Limits are
 invalid inventory. An entitlement belonging to another user is hidden.
 
 Amounts are decimal strings in native CKB shannons. Listing responses include a
-nullable `metadata` object containing the latest title, merchant, city,
-currency, categories, and redemption window. The metadata endpoint returns the
+nullable `metadata` object containing the latest descriptive fields and a
+`pass` object with `type: "unit_based"`, the unit, and current remaining unit
+count. A completed sale decrements `pass.remaining` atomically with the
+ownership transfer. The
+listing `expires_at` value is the purchase/listing expiry; it does not claim a
+verified expiry for the underlying Pass. The metadata endpoint returns the
 latest version by default or a requested positive version.
 
 ## Create an Offer

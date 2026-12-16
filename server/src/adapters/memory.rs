@@ -40,6 +40,8 @@ impl MemoryStore {
                 owner_id,
                 status: EntitlementStatus::Available,
                 reservation: None,
+                unit: "unit".to_owned(),
+                remaining_units: 1,
             },
         );
         state.credentials.insert(credential.id, credential.clone());
@@ -86,7 +88,7 @@ impl EntitlementStore for MemoryStore {
         if entitlement.reservation == Some(request) {
             return Ok(entitlement.clone());
         }
-        if entitlement.status != EntitlementStatus::Available {
+        if entitlement.status != EntitlementStatus::Available || entitlement.remaining_units == 0 {
             return Err(PortError::Conflict);
         }
         entitlement.status = EntitlementStatus::Reserved;
@@ -136,8 +138,12 @@ impl EntitlementStore for MemoryStore {
         {
             return Err(PortError::Conflict);
         }
+        if entitlement.remaining_units == 0 {
+            return Err(PortError::Conflict);
+        }
         entitlement.owner_id = request.buyer_id;
         entitlement.status = EntitlementStatus::Sold;
+        entitlement.remaining_units -= 1;
         entitlement.reservation = None;
         for credential in state
             .credentials
