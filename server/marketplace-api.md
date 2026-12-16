@@ -10,6 +10,7 @@ existing trade service/worker. PostgreSQL read queries implement the separate
 | GET | `/v1/entitlements/{id}` | Current owner; otherwise 404 |
 | GET | `/v1/listings` | Public, available listings only |
 | GET | `/v1/listings/{id}` | Public, available listing only |
+| GET | `/v1/listings/{id}/metadata` | Public, latest or requested metadata version |
 | POST | `/v1/listings` | Authenticated owner |
 | POST | `/v1/trades` | Authenticated buyer |
 | GET | `/v1/trades/{id}` | Buyer or seller |
@@ -131,8 +132,11 @@ Errors are JSON `{ "message": "...", "status": "<HTTP code>" }`:
 or uncertain operation outcome. A past listing expiry is a state conflict (409).
 The existing rate limiter can also return 429.
 
-This exposes the minimal existing entitlement model (ID/state), not a new
-catalog of service descriptions or merchant integrations. Entitlements must be
+Listing responses include the latest versioned Offer metadata when available.
+The metadata endpoint can return a specific positive version with
+`?version=2`; omitting the query returns the latest version. Metadata is
+descriptive catalog data and does not alter settlement identity or ownership.
+Entitlements must be
 provisioned through a controlled process for the authenticated seller's user ID;
 there is deliberately no public endpoint to invent ownership. Existing arbitrary
 fixture owner UUIDs are not automatically claimed by registering an email.

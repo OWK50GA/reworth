@@ -56,6 +56,20 @@ impl OfferMetadataStore for PostgresOfferMetadataStore {
         sqlx::query_as::<_, Row>("SELECT DISTINCT ON (listing_id) listing_id,version,title,merchant_id,city,currency,categories,redemption_start_at,redemption_end_at FROM offer_metadata_versions WHERE listing_id=$1 ORDER BY listing_id,version DESC")
             .bind(listing_id).fetch_optional(&self.pool).await.map_err(|_| "offer metadata unavailable".to_owned())?.map(domain).transpose()
     }
+    async fn version(
+        &self,
+        listing_id: Uuid,
+        version: i32,
+    ) -> Result<Option<OfferMetadata>, String> {
+        sqlx::query_as::<_, Row>("SELECT listing_id,version,title,merchant_id,city,currency,categories,redemption_start_at,redemption_end_at FROM offer_metadata_versions WHERE listing_id=$1 AND version=$2")
+            .bind(listing_id)
+            .bind(version)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|_| "offer metadata unavailable".to_owned())?
+            .map(domain)
+            .transpose()
+    }
     async fn append(&self, metadata: OfferMetadata) -> Result<OfferMetadata, String> {
         if metadata.version < 1 {
             return Err("metadata version must be positive".into());

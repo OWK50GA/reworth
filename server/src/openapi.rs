@@ -38,6 +38,7 @@ impl Modify for SecurityAddon {
         crate::handlers::marketplace::entitlement,
         crate::handlers::marketplace::listings,
         crate::handlers::marketplace::listing,
+        crate::handlers::marketplace::metadata,
         crate::handlers::marketplace::create_listing,
         crate::handlers::marketplace::create_trade,
         crate::handlers::marketplace::trade,

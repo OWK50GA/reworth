@@ -5,6 +5,7 @@ use crate::{
     guest::GuestSessionService,
     handlers::auth::AuthenticatedUser,
     marketplace::*,
+    offer::OfferMetadata,
     ports::PortError,
     principal::BuyerPrincipal,
     trade::*,
@@ -181,6 +182,7 @@ pub struct ListingResponse {
     /// Relative canonical route. The mobile/web clients prepend the configured
     /// public app origin for sharing and deep-link handling.
     pub share_url: String,
+    pub metadata: Option<OfferMetadata>,
     #[schema(format=DateTime)]
     pub expires_at: String,
 }
@@ -193,8 +195,16 @@ impl From<Listing> for ListingResponse {
             amount_shannons: value.amount_shannons.to_string(),
             asset: "CKB",
             share_url: format!("/offers/{}", value.id),
+            metadata: None,
             expires_at: value.expires_at.to_rfc3339(),
         }
+    }
+}
+impl ListingResponse {
+    fn with_metadata(value: Listing, metadata: Option<OfferMetadata>) -> Self {
+        let mut response = Self::from(value);
+        response.metadata = metadata;
+        response
     }
 }
 #[derive(Serialize, utoipa::ToSchema)]
@@ -269,6 +279,7 @@ pub fn router<S>(state: MarketplaceState) -> Router<S> {
         .route("/v1/entitlements/{id}", get(entitlement))
         .route("/v1/listings", get(listings).post(create_listing))
         .route("/v1/listings/{id}", get(listing))
+        .route("/v1/listings/{id}/metadata", get(metadata))
         .route("/v1/trades", post(create_trade))
         .route("/v1/trades/{id}", get(trade))
         .route("/v1/trades/{id}/cancel", post(cancel_trade))
@@ -315,10 +326,15 @@ pub async fn listings(
     query: Result<Query<Pagination>, QueryRejection>,
 ) -> Result<Response, ApiError> {
     let result = state.service.listings(page(query)?).await?;
+    let mut items = Vec::with_capacity(result.items.len());
+    for listing in result.items {
+        let metadata = state.service.offer_metadata(listing.id, None).await?;
+        items.push(ListingResponse::with_metadata(listing, metadata));
+    }
     Ok(response(
         StatusCode::OK,
         ListingsPage {
-            items: result.items.into_iter().map(Into::into).collect(),
+            items,
             next_cursor: result.next_cursor,
         },
     ))
@@ -328,10 +344,41 @@ pub async fn listing(
     State(state): State<MarketplaceState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, ApiError> {
+    let listing = state.service.listing(path(id)?).await?;
+    let metadata = state.service.offer_metadata(listing.id, None).await?;
     Ok(response(
         StatusCode::OK,
-        ListingResponse::from(state.service.listing(path(id)?).await?),
+        ListingResponse::with_metadata(listing, metadata),
     ))
+}
+#[derive(Deserialize)]
+pub struct MetadataQuery {
+    pub version: Option<i32>,
+}
+#[utoipa::path(
+    get,
+    path="/v1/listings/{id}/metadata",
+    params(("id"=Uuid,Path),("version"=Option<i32>,Query)),
+    responses((status=200,body=crate::offer::OfferMetadata),(status=400,body=ApiErrorBody),(status=404,body=ApiErrorBody),(status=503,body=ApiErrorBody)),
+    tag="Marketplace"
+)]
+pub async fn metadata(
+    State(state): State<MarketplaceState>,
+    id: Result<Path<Uuid>, PathRejection>,
+    query: Result<Query<MetadataQuery>, QueryRejection>,
+) -> Result<Response, ApiError> {
+    let id = path(id)?;
+    let Query(query) = query.map_err(|_| bad("invalid metadata query"))?;
+    if query.version.is_some_and(|version| version < 1) {
+        return Err(bad("metadata version must be positive"));
+    }
+    state.service.listing(id).await?;
+    let value = state
+        .service
+        .offer_metadata(id, query.version)
+        .await?
+        .ok_or(ApiError(StatusCode::NOT_FOUND, "offer metadata not found"))?;
+    Ok(response(StatusCode::OK, value))
 }
 #[utoipa::path(post,path="/v1/listings",params(("Idempotency-Key"=Uuid,Header,description="Stable UUID reused for retries; becomes the listing ID")),request_body=CreateListing,responses((status=201,body=ListingResponse),(status=400,body=ApiErrorBody),(status=401,description="Authentication required"),(status=403,body=ApiErrorBody),(status=409,body=ApiErrorBody),(status=422,body=ApiErrorBody)),security(("bearerAuth"=[])),tag="Marketplace")]
 pub async fn create_listing(

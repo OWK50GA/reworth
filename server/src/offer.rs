@@ -38,6 +38,11 @@ impl OfferMetadata {
 #[async_trait]
 pub trait OfferMetadataStore: Send + Sync {
     async fn current(&self, listing_id: Uuid) -> Result<Option<OfferMetadata>, String>;
+    async fn version(
+        &self,
+        listing_id: Uuid,
+        version: i32,
+    ) -> Result<Option<OfferMetadata>, String>;
     async fn append(&self, metadata: OfferMetadata) -> Result<OfferMetadata, String>;
 }
 
