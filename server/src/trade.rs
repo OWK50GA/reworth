@@ -68,6 +68,15 @@ pub trait TradeRepository: Send + Sync {
         request: Purchase,
         reservation_ttl: Duration,
     ) -> PortResult<PurchaseState>;
+    async fn purchase_for_principal(
+        &self,
+        request: Purchase,
+        guest: bool,
+        reservation_ttl: Duration,
+    ) -> PortResult<PurchaseState> {
+        let _ = guest;
+        self.purchase(request, reservation_ttl).await
+    }
     async fn get_purchase(&self, id: TradeId, actor: Uuid) -> PortResult<PurchaseState>;
     async fn cancel_purchase(&self, id: TradeId, buyer: Uuid) -> PortResult<PurchaseState>;
     async fn get_purchase_for_principal(
@@ -137,6 +146,15 @@ impl TradeService {
     pub async fn purchase(&self, request: Purchase) -> PortResult<PurchaseState> {
         self.repository
             .purchase(request, self.reservation_ttl)
+            .await
+    }
+    pub async fn purchase_for_principal(
+        &self,
+        request: Purchase,
+        guest: bool,
+    ) -> PortResult<PurchaseState> {
+        self.repository
+            .purchase_for_principal(request, guest, self.reservation_ttl)
             .await
     }
     pub async fn get(&self, id: TradeId, actor: Uuid) -> PortResult<PurchaseState> {

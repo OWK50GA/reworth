@@ -264,6 +264,13 @@ impl MarketplaceService {
     pub async fn purchase(&self, purchase: Purchase) -> PortResult<PurchaseState> {
         self.trades.purchase(purchase).await
     }
+    pub async fn purchase_for_principal(
+        &self,
+        purchase: Purchase,
+        guest: bool,
+    ) -> PortResult<PurchaseState> {
+        self.trades.purchase_for_principal(purchase, guest).await
+    }
     pub async fn trade(&self, id: TradeId, actor: Uuid) -> PortResult<PurchaseState> {
         self.trades.get(id, actor).await
     }

@@ -8,8 +8,13 @@ set -euo pipefail
 : "${SEED_MEDIA:=true}"
 : "${MEDIA_OBJECT_PREFIX:=offers}"
 
-if ! [[ "$SEED_COUNT" =~ ^[0-9]+$ ]] || (( SEED_COUNT < 1 || SEED_COUNT > 100 )); then
+if ! [[ "$SEED_COUNT" =~ ^[0-9]+$ ]]; then
   echo "SEED_COUNT must be an integer between 1 and 100" >&2
+  exit 2
+fi
+SEED_COUNT=$((10#$SEED_COUNT))
+if (( SEED_COUNT < 1 || SEED_COUNT > 100 )); then
+  echo "SEED_COUNT must be between 1 and 100" >&2
   exit 2
 fi
 

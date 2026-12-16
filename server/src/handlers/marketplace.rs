@@ -434,12 +434,15 @@ pub async fn create_trade(
     let input = body(input)?;
     let result = state
         .service
-        .purchase(Purchase {
-            trade_id: TradeId(id),
-            listing_id: input.listing_id,
-            buyer_id: buyer.id(),
-            expected_amount_shannons: amount(&input.expected_amount_shannons)?,
-        })
+        .purchase_for_principal(
+            Purchase {
+                trade_id: TradeId(id),
+                listing_id: input.listing_id,
+                buyer_id: buyer.id(),
+                expected_amount_shannons: amount(&input.expected_amount_shannons)?,
+            },
+            buyer.is_guest(),
+        )
         .await?;
     let status = if matches!(
         result.phase,

@@ -41,18 +41,15 @@ impl OfferMediaStore for PostgresOfferMediaStore {
         .await
         .map_err(|_| "offer media unavailable".to_owned())?;
         rows.into_iter()
-            .map(|row| {
-                let url = self
-                    .urls
-                    .url_for(&row.object_key)
-                    .map_err(|_| "offer media URL unavailable".to_owned())?;
-                Ok(OfferMedia {
+            .filter_map(|row| {
+                let url = self.urls.url_for(&row.object_key).ok()?;
+                Some(Ok(OfferMedia {
                     id: row.id,
                     media_type: row.media_type,
                     url,
                     alt_text: row.alt_text,
                     position: row.position,
-                })
+                }))
             })
             .collect()
     }
@@ -71,12 +68,9 @@ impl OfferMediaStore for PostgresOfferMediaStore {
         .map_err(|_| "offer media unavailable".to_owned())?;
         rows.into_iter()
             .filter(|row| revisions.contains(&(row.listing_id, row.metadata_version)))
-            .map(|row| {
-                let url = self
-                    .urls
-                    .url_for(&row.object_key)
-                    .map_err(|_| "offer media URL unavailable".to_owned())?;
-                Ok(StoredOfferMedia {
+            .filter_map(|row| {
+                let url = self.urls.url_for(&row.object_key).ok()?;
+                Some(Ok(StoredOfferMedia {
                     listing_id: row.listing_id,
                     metadata_version: row.metadata_version,
                     media: OfferMedia {
@@ -86,7 +80,7 @@ impl OfferMediaStore for PostgresOfferMediaStore {
                         alt_text: row.alt_text,
                         position: row.position,
                     },
-                })
+                }))
             })
             .collect()
     }

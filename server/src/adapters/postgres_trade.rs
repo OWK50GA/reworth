@@ -221,6 +221,15 @@ impl TradeRepository for PostgresTradeRepository {
     }
 
     async fn purchase(&self, request: Purchase, ttl: Duration) -> PortResult<PurchaseState> {
+        self.purchase_for_principal(request, false, ttl).await
+    }
+
+    async fn purchase_for_principal(
+        &self,
+        request: Purchase,
+        guest: bool,
+        ttl: Duration,
+    ) -> PortResult<PurchaseState> {
         let ttl = milliseconds(ttl)?;
         if ttl <= 0 {
             return Err(PortError::Conflict);
@@ -270,13 +279,20 @@ impl TradeRepository for PostgresTradeRepository {
         {
             return Err(PortError::Conflict);
         }
-        let guest_active = sqlx::query_scalar::<_, i32>(
-            "SELECT active_transaction_count FROM guest_sessions WHERE id=$1 AND revoked_at IS NULL AND (expires_at>clock_timestamp() OR active_transaction_count>0) FOR UPDATE",
-        )
-        .bind(request.buyer_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(db_error)?;
+        let guest_active = if guest {
+            Some(
+                sqlx::query_scalar::<_, i32>(
+                    "SELECT active_transaction_count FROM guest_sessions WHERE id=$1 AND revoked_at IS NULL AND (expires_at>clock_timestamp() OR active_transaction_count>0) FOR UPDATE",
+                )
+                .bind(request.buyer_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(db_error)?
+                .ok_or(PortError::Conflict)?,
+            )
+        } else {
+            None
+        };
         if guest_active.is_some_and(|count| count >= self.max_guest_active_trades) {
             return Err(PortError::Conflict);
         }
