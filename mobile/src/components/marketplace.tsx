@@ -23,8 +23,10 @@ import { useDemo } from "../state";
 import { Logo } from "./logo";
 import { Reveal } from "./motion";
 import { Field } from "./screens";
+import { apiConfigured } from "../data/api";
+import { LiveMarketplace } from "./live-marketplace";
 
-export default function Marketplace({
+function DemoMarketplace({
   explore = false,
 }: {
   explore?: boolean;
@@ -360,6 +362,15 @@ export default function Marketplace({
     </SafeAreaView>
   );
 }
+
+export default function Marketplace({ explore = false }: { explore?: boolean }) {
+  return apiConfigured ? (
+    <LiveMarketplace explore={explore} />
+  ) : (
+    <DemoMarketplace explore={explore} />
+  );
+}
+
 const makeStyles = (colors: ReturnType<typeof useTheme>["colors"]) =>
   StyleSheet.create({
     filterButton: {
