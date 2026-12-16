@@ -115,10 +115,16 @@ NODE_ENV=staging DATABASE_URL='postgresql://…?sslmode=require' ./server/script
 
 Set `SEED_COUNT` to choose between 1 and 100 Offers. The script refuses
 `NODE_ENV=production` unless `ALLOW_PRODUCTION_SEED=true` is explicitly set.
-When `SEED_MEDIA=true`, set `MEDIA_PUBLIC_BASE_URL` in the server environment
-to the public bucket base URL and upload matching objects under the generated
-`${MEDIA_OBJECT_PREFIX:-offers}/<listing-id>/cover.jpg` keys. `SEED_MEDIA=false`
-only skips new media writes; it does not remove rows created by an earlier run.
+When `SEED_MEDIA=true`, the script requires the AWS CLI and Neon S3 variables
+`MEDIA_BUCKET`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY`, and `AWS_REGION`. It generates deterministic SVG cover
+images, uploads them to the bucket, and then inserts matching media rows. The
+default object prefix is `offers`, producing keys such as
+`offers/<listing-id>/cover.svg`; set `MEDIA_OBJECT_PREFIX` for another prefix.
+`MEDIA_PUBLIC_BASE_URL` may be omitted from the script environment and defaults
+to the Neon endpoint plus bucket, but the running server still needs that value
+configured to resolve media URLs. `SEED_MEDIA=false` only skips new media
+writes; it does not remove rows created by an earlier run.
 To remove only the seeded media rows from the default prefix, run this scoped
 cleanup after replacing the database URL:
 

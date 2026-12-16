@@ -84,6 +84,47 @@ MESSAGE
   exit 2
 fi
 
+if [[ "$SEED_MEDIA" == "true" ]]; then
+  command -v aws >/dev/null 2>&1 || {
+    echo "aws CLI is required when SEED_MEDIA=true" >&2
+    exit 127
+  }
+  : "${MEDIA_BUCKET:?Set MEDIA_BUCKET to the Neon public-read bucket name}"
+  : "${AWS_ENDPOINT_URL_S3:?Set AWS_ENDPOINT_URL_S3 to the Neon branch storage endpoint}"
+  : "${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID to the Neon storage credential ID}"
+  : "${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY to the Neon storage secret}"
+  : "${AWS_REGION:?Set AWS_REGION to the Neon storage region}"
+  MEDIA_PUBLIC_BASE_URL="${MEDIA_PUBLIC_BASE_URL:-${AWS_ENDPOINT_URL_S3%/}/${MEDIA_BUCKET}}"
+  upload_dir=$(mktemp -d)
+  trap 'rm -rf "$upload_dir"' EXIT
+  categories=(fitness events coworking travel)
+  cities=(Lagos Abuja Ibadan 'Port Harcourt')
+  for ((i = 1; i <= SEED_COUNT; i++)); do
+    listing_hash=$(printf 'reworth-staging-seed-listing-%s' "$i" | md5sum | cut -c1-32)
+    category="${categories[$(((i - 1) % 4))]}"
+    city="${cities[$(((i - 1) % 4))]}"
+    object_key="${MEDIA_OBJECT_PREFIX}/${listing_hash}/cover.svg"
+    image_path="${upload_dir}/${i}.svg"
+    cat > "$image_path" <<SVG
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+  <rect width="1200" height="800" fill="#172554"/>
+  <circle cx="980" cy="120" r="260" fill="#2563eb" opacity="0.65"/>
+  <circle cx="170" cy="700" r="300" fill="#14b8a6" opacity="0.4"/>
+  <text x="80" y="330" fill="white" font-family="sans-serif" font-size="72" font-weight="700">Reworth ${category^} Pass</text>
+  <text x="80" y="420" fill="#bfdbfe" font-family="sans-serif" font-size="42">${city}</text>
+  <text x="80" y="690" fill="#dbeafe" font-family="sans-serif" font-size="30">Staging image</text>
+</svg>
+SVG
+    AWS_S3_ADDRESSING_STYLE=path aws s3 cp "$image_path" "s3://${MEDIA_BUCKET}/${object_key}" \
+      --endpoint-url "$AWS_ENDPOINT_URL_S3" \
+      --region "$AWS_REGION" \
+      --content-type "image/svg+xml" \
+      --cache-control "public,max-age=3600" \
+      >/dev/null
+  done
+  echo "Uploaded ${SEED_COUNT} staging images to ${MEDIA_PUBLIC_BASE_URL}" >&2
+fi
+
 psql "${PSQL_TARGET[@]}" -v ON_ERROR_STOP=1 <<SQL
 BEGIN;
 CREATE TEMP TABLE seed_context (seller_id uuid NOT NULL) ON COMMIT DROP;
@@ -166,13 +207,13 @@ BEGIN
         ON CONFLICT (listing_id, version) DO NOTHING;
 
         IF '${SEED_MEDIA}' = 'true' THEN
-            media_key := '${MEDIA_OBJECT_PREFIX}/' || listing || '/cover.jpg';
+            media_key := '${MEDIA_OBJECT_PREFIX}/' || listing || '/cover.svg';
             INSERT INTO offer_media (
                 id, listing_id, metadata_version, object_key, media_type,
                 alt_text, position
             ) VALUES (
                 md5('reworth-staging-seed-media-' || i)::uuid,
-                listing, 1, media_key, 'image/jpeg',
+                listing, 1, media_key, 'image/svg+xml',
                 initcap(category) || ' Pass cover', 0
             )
             ON CONFLICT (id) DO UPDATE
