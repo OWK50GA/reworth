@@ -69,11 +69,42 @@ pub trait OfferMetadataStore: Send + Sync {
         version: i32,
     ) -> Result<Option<OfferMetadata>, String>;
     async fn append(&self, metadata: OfferMetadata) -> Result<OfferMetadata, String>;
+
+    async fn current_many(&self, listing_ids: &[Uuid]) -> Result<Vec<OfferMetadata>, String> {
+        let mut result = Vec::new();
+        for listing_id in listing_ids {
+            if let Some(metadata) = self.current(*listing_id).await? {
+                result.push(metadata);
+            }
+        }
+        Ok(result)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct StoredOfferMedia {
+    pub listing_id: Uuid,
+    pub metadata_version: i32,
+    pub media: OfferMedia,
 }
 
 #[async_trait]
 pub trait OfferMediaStore: Send + Sync {
     async fn list(&self, listing_id: Uuid, version: i32) -> Result<Vec<OfferMedia>, String>;
+
+    async fn list_many(&self, revisions: &[(Uuid, i32)]) -> Result<Vec<StoredOfferMedia>, String> {
+        let mut result = Vec::new();
+        for (listing_id, version) in revisions {
+            for media in self.list(*listing_id, *version).await? {
+                result.push(StoredOfferMedia {
+                    listing_id: *listing_id,
+                    metadata_version: *version,
+                    media,
+                });
+            }
+        }
+        Ok(result)
+    }
 }
 
 fn parse_time(value: &str) -> Option<DateTime<Utc>> {

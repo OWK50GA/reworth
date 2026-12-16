@@ -72,7 +72,53 @@ impl ListingRow {
         })
     }
 }
+#[derive(FromRow)]
+struct PublicListingRow {
+    id: Uuid,
+    entitlement_id: Uuid,
+    seller_id: Uuid,
+    amount: String,
+    expires_at: DateTime<Utc>,
+    listed_at: DateTime<Utc>,
+    status: String,
+    expired: bool,
+    unit: String,
+    remaining_units: i64,
+}
+impl PublicListingRow {
+    fn domain(self) -> PortResult<PublicListing> {
+        let listing = ListingRow {
+            id: self.id,
+            entitlement_id: self.entitlement_id,
+            seller_id: self.seller_id,
+            amount: self.amount,
+            expires_at: self.expires_at,
+        }
+        .domain()?;
+        let status = match (self.status.as_str(), self.expired) {
+            ("active", false) => PublicListingStatus::Available,
+            ("reserved", _) => PublicListingStatus::Reserved,
+            ("sold", _) => PublicListingStatus::Sold,
+            _ => PublicListingStatus::Expired,
+        };
+        Ok(PublicListing {
+            listing,
+            listed_at: self.listed_at,
+            status,
+            pass: UnitPass {
+                kind: "unit_based",
+                unit: self.unit,
+                remaining: self
+                    .remaining_units
+                    .try_into()
+                    .map_err(|_| PortError::Unavailable)?,
+            },
+        })
+    }
+}
 const AVAILABLE: &str = "SELECT l.id,l.entitlement_id,l.seller_id,l.amount_shannons::text AS amount,l.expires_at FROM listings l JOIN entitlements e ON e.id=l.entitlement_id WHERE l.status='active' AND l.expires_at>clock_timestamp() AND e.status='available' AND e.remaining_units>0 AND e.owner_id=l.seller_id";
+const AVAILABLE_PUBLIC: &str = "SELECT l.id,l.entitlement_id,l.seller_id,l.amount_shannons::text AS amount,l.expires_at,l.created_at AS listed_at,l.status,l.expires_at <= clock_timestamp() AS expired,e.unit,e.remaining_units FROM listings l JOIN entitlements e ON e.id=l.entitlement_id WHERE l.status='active' AND l.expires_at>clock_timestamp() AND e.status='available' AND e.remaining_units>0 AND e.owner_id=l.seller_id";
+const LISTING_SNAPSHOT: &str = "SELECT l.id,l.entitlement_id,l.seller_id,l.amount_shannons::text AS amount,l.expires_at,l.created_at AS listed_at,l.status,l.expires_at <= clock_timestamp() AS expired,e.unit,e.remaining_units FROM listings l JOIN entitlements e ON e.id=l.entitlement_id WHERE l.id=$1";
 
 #[async_trait]
 impl MarketplaceRead for PostgresMarketplaceRead {
@@ -161,5 +207,48 @@ impl MarketplaceRead for PostgresMarketplaceRead {
                 .try_into()
                 .map_err(|_| PortError::Unavailable)?,
         })
+    }
+    async fn public_listings(&self, page: PageRequest) -> PortResult<Page<PublicListing>> {
+        let page = PageRequest::new(page.after, page.limit)?;
+        let mut rows = sqlx::query_as::<_, PublicListingRow>(&format!(
+            "{AVAILABLE_PUBLIC} AND ($1::uuid IS NULL OR l.id>$1) ORDER BY l.id LIMIT $2"
+        ))
+        .bind(page.after)
+        .bind(i64::from(page.limit) + 1)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        let more = rows.len() > usize::from(page.limit);
+        rows.truncate(usize::from(page.limit));
+        let next_cursor = if more {
+            rows.last().map(|row| row.id)
+        } else {
+            None
+        };
+        Ok(Page {
+            items: rows
+                .into_iter()
+                .map(PublicListingRow::domain)
+                .collect::<PortResult<_>>()?,
+            next_cursor,
+        })
+    }
+    async fn public_listing(&self, id: Uuid) -> PortResult<PublicListing> {
+        sqlx::query_as::<_, PublicListingRow>(&format!("{AVAILABLE_PUBLIC} AND l.id=$1"))
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(db_error)?
+            .ok_or(PortError::NotFound)?
+            .domain()
+    }
+    async fn listing_snapshot(&self, id: Uuid) -> PortResult<PublicListing> {
+        sqlx::query_as::<_, PublicListingRow>(LISTING_SNAPSHOT)
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(db_error)?
+            .ok_or(PortError::NotFound)?
+            .domain()
     }
 }

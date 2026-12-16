@@ -338,8 +338,9 @@ Collection responses contain `items` and nullable `next_cursor`. Limits are
 1–100. Public results exclude expired, reserved, sold, redeemed, or otherwise
 invalid inventory. An entitlement belonging to another user is hidden.
 
-Amounts are decimal strings in native CKB shannons. Listing responses include a
-nullable `metadata` object containing the latest descriptive fields and a
+Amounts remain decimal strings in native CKB shannons; the mobile client should
+format them for display without treating them as JavaScript numbers. Listing
+responses include `status`, `listed_at`, and a nullable `metadata` object containing the latest descriptive fields and a
 `pass` object with `type: "unit_based"`, the unit, and current remaining unit
 count. A completed sale decrements `pass.remaining` atomically with the
 ownership transfer. The

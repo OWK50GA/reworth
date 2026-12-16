@@ -185,35 +185,38 @@ pub struct ListingResponse {
     /// public app origin for sharing and deep-link handling.
     pub share_url: String,
     pub metadata: Option<OfferMetadata>,
-    pub pass: Option<UnitPass>,
+    pub pass: UnitPass,
+    pub status: &'static str,
+    #[schema(format = DateTime)]
+    pub listed_at: String,
     #[schema(format=DateTime)]
     pub expires_at: String,
 }
-impl From<Listing> for ListingResponse {
-    fn from(value: Listing) -> Self {
+impl From<PublicOffer> for ListingResponse {
+    fn from(value: PublicOffer) -> Self {
+        let PublicOffer {
+            listing:
+                PublicListing {
+                    listing,
+                    listed_at,
+                    status,
+                    pass,
+                },
+            metadata,
+        } = value;
         Self {
-            id: value.id,
-            entitlement_id: value.entitlement_id.0,
-            seller_id: value.seller_id,
-            amount_shannons: value.amount_shannons.to_string(),
+            id: listing.id,
+            entitlement_id: listing.entitlement_id.0,
+            seller_id: listing.seller_id,
+            amount_shannons: listing.amount_shannons.to_string(),
             asset: "CKB",
-            share_url: format!("/offers/{}", value.id),
-            metadata: None,
-            pass: None,
-            expires_at: value.expires_at.to_rfc3339(),
+            share_url: format!("/offers/{}", listing.id),
+            metadata,
+            pass,
+            status: status.as_str(),
+            listed_at: listed_at.to_rfc3339(),
+            expires_at: listing.expires_at.to_rfc3339(),
         }
-    }
-}
-impl ListingResponse {
-    fn with_metadata_and_pass(
-        value: Listing,
-        metadata: Option<OfferMetadata>,
-        pass: UnitPass,
-    ) -> Self {
-        let mut response = Self::from(value);
-        response.metadata = metadata;
-        response.pass = Some(pass);
-        response
     }
 }
 #[derive(Serialize, utoipa::ToSchema)]
@@ -334,15 +337,12 @@ pub async fn listings(
     State(state): State<MarketplaceState>,
     query: Result<Query<Pagination>, QueryRejection>,
 ) -> Result<Response, ApiError> {
-    let result = state.service.listings(page(query)?).await?;
-    let mut items = Vec::with_capacity(result.items.len());
-    for listing in result.items {
-        let metadata = state.service.offer_metadata(listing.id, None).await?;
-        let pass = state.service.unit_pass(listing.entitlement_id).await?;
-        items.push(ListingResponse::with_metadata_and_pass(
-            listing, metadata, pass,
-        ));
-    }
+    let result = state.service.public_listings(page(query)?).await?;
+    let items = result
+        .items
+        .into_iter()
+        .map(ListingResponse::from)
+        .collect();
     Ok(response(
         StatusCode::OK,
         ListingsPage {
@@ -356,13 +356,8 @@ pub async fn listing(
     State(state): State<MarketplaceState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, ApiError> {
-    let listing = state.service.listing(path(id)?).await?;
-    let metadata = state.service.offer_metadata(listing.id, None).await?;
-    let pass = state.service.unit_pass(listing.entitlement_id).await?;
-    Ok(response(
-        StatusCode::OK,
-        ListingResponse::with_metadata_and_pass(listing, metadata, pass),
-    ))
+    let listing = state.service.public_listing(path(id)?).await?;
+    Ok(response(StatusCode::OK, ListingResponse::from(listing)))
 }
 #[derive(Deserialize)]
 pub struct MetadataQuery {
@@ -420,11 +415,8 @@ pub async fn create_listing(
             expires_at,
         })
         .await?;
-    let pass = state.service.unit_pass(listing.entitlement_id).await?;
-    let mut result = response(
-        StatusCode::CREATED,
-        ListingResponse::with_metadata_and_pass(listing, None, pass),
-    );
+    let listing = state.service.listing_snapshot(listing.id).await?;
+    let mut result = response(StatusCode::CREATED, ListingResponse::from(listing));
     result.headers_mut().insert(
         header::LOCATION,
         format!("/v1/listings/{id}").parse().unwrap(),

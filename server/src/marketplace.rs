@@ -6,8 +6,9 @@ use crate::{
     trade::*,
 };
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use serde::Serialize;
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 use uuid::Uuid;
 
 #[derive(Clone, Copy)]
@@ -40,6 +41,36 @@ pub struct OwnedEntitlement {
     pub pass: UnitPass,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublicListingStatus {
+    Available,
+    Reserved,
+    Sold,
+    Expired,
+}
+impl PublicListingStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Available => "available",
+            Self::Reserved => "reserved",
+            Self::Sold => "sold",
+            Self::Expired => "expired",
+        }
+    }
+}
+
+pub struct PublicListing {
+    pub listing: Listing,
+    pub listed_at: DateTime<Utc>,
+    pub status: PublicListingStatus,
+    pub pass: UnitPass,
+}
+
+pub struct PublicOffer {
+    pub listing: PublicListing,
+    pub metadata: Option<OfferMetadata>,
+}
+
 #[async_trait]
 pub trait MarketplaceRead: Send + Sync {
     async fn entitlements(
@@ -53,6 +84,9 @@ pub trait MarketplaceRead: Send + Sync {
     async fn listings(&self, page: PageRequest) -> PortResult<Page<Listing>>;
     async fn listing(&self, id: Uuid) -> PortResult<Listing>;
     async fn unit_pass(&self, entitlement_id: EntitlementId) -> PortResult<UnitPass>;
+    async fn public_listings(&self, page: PageRequest) -> PortResult<Page<PublicListing>>;
+    async fn public_listing(&self, id: Uuid) -> PortResult<PublicListing>;
+    async fn listing_snapshot(&self, id: Uuid) -> PortResult<PublicListing>;
 }
 
 pub struct MarketplaceService {
@@ -130,6 +164,41 @@ impl MarketplaceService {
     pub async fn unit_pass(&self, entitlement_id: EntitlementId) -> PortResult<UnitPass> {
         self.reads.unit_pass(entitlement_id).await
     }
+    pub async fn public_listings(&self, page: PageRequest) -> PortResult<Page<PublicOffer>> {
+        let page = self
+            .reads
+            .public_listings(PageRequest::new(page.after, page.limit)?)
+            .await?;
+        let ids: Vec<_> = page.items.iter().map(|item| item.listing.id).collect();
+        let metadata = self.metadata_many(&ids).await?;
+        Ok(Page {
+            items: page
+                .items
+                .into_iter()
+                .map(|listing| PublicOffer {
+                    metadata: metadata.get(&listing.listing.id).cloned(),
+                    listing,
+                })
+                .collect(),
+            next_cursor: page.next_cursor,
+        })
+    }
+    pub async fn public_listing(&self, id: Uuid) -> PortResult<PublicOffer> {
+        let listing = self.reads.public_listing(id).await?;
+        let metadata = self.metadata_many(&[id]).await?;
+        Ok(PublicOffer {
+            listing,
+            metadata: metadata.get(&id).cloned(),
+        })
+    }
+    pub async fn listing_snapshot(&self, id: Uuid) -> PortResult<PublicOffer> {
+        let listing = self.reads.listing_snapshot(id).await?;
+        let metadata = self.metadata_many(&[id]).await?;
+        Ok(PublicOffer {
+            listing,
+            metadata: metadata.get(&id).cloned(),
+        })
+    }
     pub async fn offer_metadata(
         &self,
         listing_id: Uuid,
@@ -145,13 +214,49 @@ impl MarketplaceService {
         let Some(mut metadata) = result.map_err(|_| PortError::Unavailable)? else {
             return Ok(None);
         };
-        if let Some(media) = &self.media {
-            metadata.media = media
-                .list(listing_id, metadata.version)
-                .await
-                .map_err(|_| PortError::Unavailable)?;
-        }
+        self.attach_media(std::slice::from_mut(&mut metadata))
+            .await?;
         Ok(Some(metadata))
+    }
+
+    async fn metadata_many(
+        &self,
+        listing_ids: &[Uuid],
+    ) -> PortResult<HashMap<Uuid, OfferMetadata>> {
+        let Some(metadata_store) = &self.metadata else {
+            return Ok(HashMap::new());
+        };
+        let mut values = metadata_store
+            .current_many(listing_ids)
+            .await
+            .map_err(|_| PortError::Unavailable)?;
+        self.attach_media(&mut values).await?;
+        Ok(values
+            .into_iter()
+            .map(|metadata| (metadata.listing_id, metadata))
+            .collect())
+    }
+
+    async fn attach_media(&self, metadata: &mut [OfferMetadata]) -> PortResult<()> {
+        let Some(media_store) = &self.media else {
+            return Ok(());
+        };
+        let revisions: Vec<_> = metadata
+            .iter()
+            .map(|value| (value.listing_id, value.version))
+            .collect();
+        let records = media_store
+            .list_many(&revisions)
+            .await
+            .map_err(|_| PortError::Unavailable)?;
+        for record in records {
+            if let Some(value) = metadata.iter_mut().find(|value| {
+                value.listing_id == record.listing_id && value.version == record.metadata_version
+            }) {
+                value.media.push(record.media);
+            }
+        }
+        Ok(())
     }
     pub async fn publish(&self, listing: Listing) -> PortResult<Listing> {
         self.trades.publish(listing).await
