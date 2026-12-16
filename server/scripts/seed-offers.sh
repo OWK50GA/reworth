@@ -22,10 +22,24 @@ if [[ "$SEED_MEDIA" != "true" && "$SEED_MEDIA" != "false" ]]; then
   echo "SEED_MEDIA must be true or false" >&2
   exit 2
 fi
-if ! [[ "$MEDIA_OBJECT_PREFIX" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "$MEDIA_OBJECT_PREFIX" == *".."* || "$MEDIA_OBJECT_PREFIX" == *"//"* ]]; then
+if ! [[ "$MEDIA_OBJECT_PREFIX" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "$MEDIA_OBJECT_PREFIX" == /* ]]; then
   echo "MEDIA_OBJECT_PREFIX contains unsupported characters" >&2
   exit 2
 fi
+while [[ "$MEDIA_OBJECT_PREFIX" == */ ]]; do
+  MEDIA_OBJECT_PREFIX="${MEDIA_OBJECT_PREFIX%/}"
+done
+if [[ -z "$MEDIA_OBJECT_PREFIX" ]]; then
+  echo "MEDIA_OBJECT_PREFIX must contain at least one path segment" >&2
+  exit 2
+fi
+IFS='/' read -r -a media_prefix_segments <<< "$MEDIA_OBJECT_PREFIX"
+for segment in "${media_prefix_segments[@]}"; do
+  if [[ -z "$segment" || "$segment" == "." || "$segment" == ".." ]]; then
+    echo "MEDIA_OBJECT_PREFIX contains an empty or dot path segment" >&2
+    exit 2
+  fi
+done
 
 if [[ "$NODE_ENV" == "production" && "${ALLOW_PRODUCTION_SEED:-}" != "true" ]]; then
   echo "Refusing to seed NODE_ENV=production. Set ALLOW_PRODUCTION_SEED=true only if this is intentional." >&2
@@ -161,7 +175,11 @@ BEGIN
                 listing, 1, media_key, 'image/jpeg',
                 initcap(category) || ' Pass cover', 0
             )
-            ON CONFLICT (listing_id, metadata_version, object_key) DO NOTHING;
+            ON CONFLICT (id) DO UPDATE
+            SET object_key = EXCLUDED.object_key,
+                media_type = EXCLUDED.media_type,
+                alt_text = EXCLUDED.alt_text,
+                position = EXCLUDED.position;
         END IF;
     END LOOP;
 END

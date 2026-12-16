@@ -24,7 +24,13 @@ pub struct PublicMediaUrlStore {
 impl PublicMediaUrlStore {
     pub fn new(base_url: &str) -> StorageResult<Self> {
         let parsed = reqwest::Url::parse(base_url).map_err(|_| StorageError::InvalidBaseUrl)?;
-        if !matches!(parsed.scheme(), "http" | "https") || parsed.host().is_none() {
+        if !matches!(parsed.scheme(), "http" | "https")
+            || parsed.host().is_none()
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.query().is_some()
+            || parsed.fragment().is_some()
+        {
             return Err(StorageError::InvalidBaseUrl);
         }
         let mut parsed = parsed;
@@ -81,5 +87,11 @@ mod tests {
             store.url_for("offers/../private.jpg"),
             Err(StorageError::InvalidObjectKey)
         ));
+    }
+
+    #[test]
+    fn rejects_credentials_and_query_components() {
+        assert!(PublicMediaUrlStore::new("https://user:secret@cdn.example.test/media").is_err());
+        assert!(PublicMediaUrlStore::new("https://cdn.example.test/media?cache=1").is_err());
     }
 }

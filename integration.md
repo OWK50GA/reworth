@@ -340,9 +340,10 @@ invalid inventory. An entitlement belonging to another user is hidden.
 
 Amounts remain decimal strings in native CKB shannons; the mobile client should
 format them for display without treating them as JavaScript numbers. Listing
-responses include `status`, `listed_at`, and a nullable `metadata` object containing the latest descriptive fields and a
-`pass` object with `type: "unit_based"`, the unit, and current remaining unit
-count. A completed sale decrements `pass.remaining` atomically with the
+responses include `status`, `listed_at`, a top-level `pass` object, and a
+nullable `metadata` object containing the latest descriptive fields. Read
+`pass.remaining` directly from the response; it is present even when
+`metadata` is null. A completed sale decrements `pass.remaining` atomically with the
 ownership transfer. The
 listing `expires_at` value is the purchase/listing expiry; it does not claim a
 verified expiry for the underlying Pass. The metadata endpoint returns the

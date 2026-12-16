@@ -2,7 +2,6 @@ use crate::offer::{OfferMetadata, OfferMetadataStore};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool};
-use std::collections::HashSet;
 use uuid::Uuid;
 
 pub struct PostgresOfferMetadataStore {
@@ -74,16 +73,12 @@ impl OfferMetadataStore for PostgresOfferMetadataStore {
         if listing_ids.is_empty() {
             return Ok(Vec::new());
         }
-        let rows = sqlx::query_as::<_, Row>("SELECT listing_id,version,title,description,merchant_id,merchant,city,currency,categories,redemption_instructions,restrictions,redemption_start_at,redemption_end_at FROM offer_metadata_versions WHERE listing_id = ANY($1) ORDER BY listing_id,version DESC")
+        let rows = sqlx::query_as::<_, Row>("SELECT DISTINCT ON (listing_id) listing_id,version,title,description,merchant_id,merchant,city,currency,categories,redemption_instructions,restrictions,redemption_start_at,redemption_end_at FROM offer_metadata_versions WHERE listing_id = ANY($1) ORDER BY listing_id,version DESC")
             .bind(listing_ids)
             .fetch_all(&self.pool)
             .await
             .map_err(|_| "offer metadata unavailable".to_owned())?;
-        let mut seen = HashSet::new();
-        rows.into_iter()
-            .filter_map(|row| seen.insert(row.listing_id).then_some(row))
-            .map(domain)
-            .collect()
+        rows.into_iter().map(domain).collect()
     }
     async fn version(
         &self,

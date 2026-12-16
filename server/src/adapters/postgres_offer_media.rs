@@ -59,15 +59,16 @@ impl OfferMediaStore for PostgresOfferMediaStore {
             return Ok(Vec::new());
         }
         let listing_ids: Vec<_> = revisions.iter().map(|(id, _)| *id).collect();
+        let versions: Vec<_> = revisions.iter().map(|(_, version)| *version).collect();
         let rows = sqlx::query_as::<_, Row>(
-            "SELECT id,listing_id,metadata_version,object_key,media_type,alt_text,position FROM offer_media WHERE listing_id=ANY($1) ORDER BY position,id",
+            "SELECT m.id,m.listing_id,m.metadata_version,m.object_key,m.media_type,m.alt_text,m.position FROM offer_media AS m JOIN unnest($1::uuid[],$2::integer[]) AS requested(listing_id,metadata_version) ON requested.listing_id=m.listing_id AND requested.metadata_version=m.metadata_version ORDER BY m.position,m.id",
         )
         .bind(&listing_ids)
+        .bind(&versions)
         .fetch_all(&self.pool)
         .await
         .map_err(|_| "offer media unavailable".to_owned())?;
         rows.into_iter()
-            .filter(|row| revisions.contains(&(row.listing_id, row.metadata_version)))
             .filter_map(|row| {
                 let url = self.urls.url_for(&row.object_key).ok()?;
                 Some(Ok(StoredOfferMedia {

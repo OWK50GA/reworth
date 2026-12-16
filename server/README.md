@@ -106,18 +106,36 @@ NODE_ENV=staging DATABASE_URL='postgresql://…?sslmode=require' ./server/script
 
 The seed script requires migrations `0017_offer_contract` and
 `0018_offer_media`. If the database predates those migrations, apply them with
-SQLx before seeding:
+SQLx before seeding. The subshell keeps the command at the repository root:
 
 ```bash
-cd server
-DATABASE_URL='postgresql://…?sslmode=require' sqlx migrate run --source src/db/migrations
+(cd server && DATABASE_URL='postgresql://…?sslmode=require' sqlx migrate run --source src/db/migrations)
+NODE_ENV=staging DATABASE_URL='postgresql://…?sslmode=require' ./server/scripts/seed-offers.sh
 ```
 
 Set `SEED_COUNT` to choose between 1 and 100 Offers. The script refuses
 `NODE_ENV=production` unless `ALLOW_PRODUCTION_SEED=true` is explicitly set.
 When `SEED_MEDIA=true`, set `MEDIA_PUBLIC_BASE_URL` in the server environment
 to the public bucket base URL and upload matching objects under the generated
-`offers/<listing-id>/cover.jpg` keys.
+`${MEDIA_OBJECT_PREFIX:-offers}/<listing-id>/cover.jpg` keys. `SEED_MEDIA=false`
+only skips new media writes; it does not remove rows created by an earlier run.
+To remove only the seeded media rows from the default prefix, run this scoped
+cleanup after replacing the database URL:
+
+```bash
+psql 'postgresql://…?sslmode=require' -v ON_ERROR_STOP=1 <<'SQL'
+DELETE FROM offer_media AS media
+USING listings AS listing, users AS seed_user
+WHERE media.listing_id = listing.id
+  AND listing.seller_id = seed_user.id
+  AND seed_user.email = 'frontend-seed-seller@reworth.local'
+  AND media.object_key LIKE 'offers/%';
+SQL
+```
+
+Use the configured `MEDIA_OBJECT_PREFIX` in place of `offers/` when a custom
+prefix was used. This prevents responses from exposing URLs for deleted or
+never-uploaded seed objects when `MEDIA_PUBLIC_BASE_URL` is configured.
 
 ## Verification
 
