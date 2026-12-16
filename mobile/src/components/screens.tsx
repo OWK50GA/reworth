@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import {
   Modal,
+  Pressable,
   ScrollView,
   Text,
   TextInput,
@@ -23,6 +24,7 @@ import {
   Badge,
   Button,
   Expiry,
+  Icon,
   IconButton,
   ListingPhoto,
   Price,
@@ -34,10 +36,12 @@ export function Page({
   title,
   children,
   back = false,
+  showNotifications = true,
 }: {
   title: string;
   children: ReactNode;
   back?: boolean;
+  showNotifications?: boolean;
 }) {
   const { ui } = useTheme();
   const router = useRouter();
@@ -59,7 +63,7 @@ export function Page({
           ) : (
             <Logo size={34} />
           )}
-          {!back && (
+          {!back && showNotifications && (
             <IconButton
               name="bell"
               label="Notifications"
@@ -80,33 +84,56 @@ export function Field({
   value,
   onChange,
   keyboardType = "default",
+  secureTextEntry = false,
+  autoCapitalize = "sentences",
+  autoCorrect = true,
 }: {
   label: string;
   value: string;
   onChange: (s: string) => void;
   keyboardType?: KeyboardTypeOptions;
+  secureTextEntry?: boolean;
+  autoCapitalize?: "none" | "sentences" | "words" | "characters";
+  autoCorrect?: boolean;
 }) {
   const { ui, colors } = useTheme();
+  const [passwordVisible, setPasswordVisible] = useState(false);
   return (
     <View style={{ gap: 8 }}>
       <Text style={ui.muted}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={onChange}
-        keyboardType={keyboardType}
-        style={[
-          ui.body,
-          {
-            backgroundColor: colors.surface,
-            borderWidth: 1,
-            borderColor: colors.line,
-            borderRadius: 12,
-            padding: 14,
-            minHeight: 50,
-          },
-        ]}
-      />
+      <View>
+        <TextInput
+          accessibilityLabel={label}
+          value={value}
+          onChangeText={onChange}
+          keyboardType={keyboardType}
+          secureTextEntry={secureTextEntry && !passwordVisible}
+          autoCapitalize={autoCapitalize}
+          autoCorrect={autoCorrect}
+          style={[
+            ui.body,
+            {
+              backgroundColor: colors.surface,
+              borderWidth: 1,
+              borderColor: colors.line,
+              borderRadius: 12,
+              padding: 14,
+              paddingRight: secureTextEntry ? 56 : 14,
+              minHeight: 50,
+            },
+          ]}
+        />
+        {secureTextEntry && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={passwordVisible ? "Hide password" : "Show password"}
+            onPress={() => setPasswordVisible((visible) => !visible)}
+            style={{ position: "absolute", right: 4, top: 0, bottom: 0, width: 48, alignItems: "center", justifyContent: "center" }}
+          >
+            <Icon name={passwordVisible ? "eye-off" : "eye"} color={colors.muted} />
+          </Pressable>
+        )}
+      </View>
     </View>
   );
 }

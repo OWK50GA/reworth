@@ -12,6 +12,8 @@ import {
 } from "../../components/screens";
 import { Button, Icon } from "../../components/ui";
 import { Reveal } from "../../components/motion";
+import { apiConfigured } from "../../data/api";
+import { LiveProfile } from "../../components/account";
 
 function Setting({
   title,
@@ -49,7 +51,7 @@ function Setting({
     </View>
   );
 }
-export default function Profile() {
+function DemoProfile() {
   const { ui, colors, appearance, setAppearance, storageError } = useTheme();
   const { profile, state, updateProfile, reset, outcome, setOutcome } =
     useDemo();
@@ -287,4 +289,8 @@ export default function Profile() {
       <ErrorText text={storageError} />
     </Page>
   );
+}
+
+export default function ProfileRoute() {
+  return apiConfigured ? <LiveProfile /> : <DemoProfile />;
 }
