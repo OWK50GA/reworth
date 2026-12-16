@@ -104,6 +104,15 @@ From the repository root, with the Neon staging URL:
 NODE_ENV=staging DATABASE_URL='postgresql://…?sslmode=require' ./server/scripts/seed-offers.sh
 ```
 
+The seed script requires migrations `0017_offer_contract` and
+`0018_offer_media`. If the database predates those migrations, apply them with
+SQLx before seeding:
+
+```bash
+cd server
+DATABASE_URL='postgresql://…?sslmode=require' sqlx migrate run --source src/db/migrations
+```
+
 Set `SEED_COUNT` to choose between 1 and 100 Offers. The script refuses
 `NODE_ENV=production` unless `ALLOW_PRODUCTION_SEED=true` is explicitly set.
 When `SEED_MEDIA=true`, set `MEDIA_PUBLIC_BASE_URL` in the server environment

@@ -51,6 +51,20 @@ fi
 
 command -v psql >/dev/null 2>&1 || { echo "psql is required" >&2; exit 127; }
 
+schema_ready=$(psql "${PSQL_TARGET[@]}" -Atqc "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='entitlements' AND column_name='unit') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='entitlements' AND column_name='remaining_units') AND to_regclass(current_schema() || '.offer_media') IS NOT NULL")
+if [[ "$schema_ready" != "t" ]]; then
+  cat >&2 <<'MESSAGE'
+The database is missing the Offer contract migrations (0017_offer_contract and/or 0018_offer_media).
+Apply the migrations before seeding, then rerun this script. From the repository root:
+
+  cd server
+  DATABASE_URL='postgresql://…' sqlx migrate run --source src/db/migrations
+
+The normal server startup also applies these migrations; redeploy/restart the current server first if it is running an older build.
+MESSAGE
+  exit 2
+fi
+
 psql "${PSQL_TARGET[@]}" -v ON_ERROR_STOP=1 <<SQL
 BEGIN;
 CREATE TEMP TABLE seed_context (seller_id uuid NOT NULL) ON COMMIT DROP;
