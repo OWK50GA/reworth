@@ -1,7 +1,7 @@
 //! Marketplace queries and commands over replaceable ports, independent of HTTP.
 use crate::{
     domain::{EntitlementId, EntitlementStatus, TradeId},
-    offer::{OfferMetadata, OfferMetadataStore},
+    offer::{OfferMediaStore, OfferMetadata, OfferMetadataStore},
     ports::*,
     trade::*,
 };
@@ -60,6 +60,7 @@ pub struct MarketplaceService {
     trades: Arc<TradeService>,
     credentials: Option<Arc<dyn CredentialStore>>,
     metadata: Option<Arc<dyn OfferMetadataStore>>,
+    media: Option<Arc<dyn OfferMediaStore>>,
 }
 impl MarketplaceService {
     pub fn new(reads: Arc<dyn MarketplaceRead>, trades: Arc<TradeService>) -> Self {
@@ -68,6 +69,7 @@ impl MarketplaceService {
             trades,
             credentials: None,
             metadata: None,
+            media: None,
         }
     }
     pub fn with_credentials(
@@ -80,6 +82,7 @@ impl MarketplaceService {
             trades,
             credentials: Some(credentials),
             metadata: None,
+            media: None,
         }
     }
     pub fn with_credentials_and_metadata(
@@ -93,7 +96,12 @@ impl MarketplaceService {
             trades,
             credentials: Some(credentials),
             metadata: Some(metadata),
+            media: None,
         }
+    }
+    pub fn with_media(mut self, media: Arc<dyn OfferMediaStore>) -> Self {
+        self.media = Some(media);
+        self
     }
     pub async fn entitlements(
         &self,
@@ -134,7 +142,16 @@ impl MarketplaceService {
             Some(version) => metadata.version(listing_id, version).await,
             None => metadata.current(listing_id).await,
         };
-        result.map_err(|_| PortError::Unavailable)
+        let Some(mut metadata) = result.map_err(|_| PortError::Unavailable)? else {
+            return Ok(None);
+        };
+        if let Some(media) = &self.media {
+            metadata.media = media
+                .list(listing_id, metadata.version)
+                .await
+                .map_err(|_| PortError::Unavailable)?;
+        }
+        Ok(Some(metadata))
     }
     pub async fn publish(&self, listing: Listing) -> PortResult<Listing> {
         self.trades.publish(listing).await

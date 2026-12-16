@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-// use object_store::ObjectStore;
 use redis::aio::ConnectionManager;
 use sqlx::PgPool;
 
@@ -17,7 +16,6 @@ pub struct AppState {
     pub guests: Arc<crate::guest::GuestSessionService>,
     pub db: PgPool,
     pub redis: redis::aio::ConnectionManager,
-    // pub storage: Arc<dyn ObjectStore>,
     // pub jobs: Arc<JobClient>
 }
 
@@ -27,7 +25,6 @@ impl AppState {
         db: PgPool,
         redis: ConnectionManager,
         trades: Arc<crate::trade::TradeService>,
-        // storage: Arc<dyn ObjectStore>,
     ) -> crate::error::HttpResult<Self> {
         let auth = Arc::new(
             crate::auth::AuthService::new(
@@ -36,20 +33,31 @@ impl AppState {
             )
             .map_err(|error| crate::error::AppError::Config(error.to_string()))?,
         );
-        let marketplace = Arc::new(
-            crate::marketplace::MarketplaceService::with_credentials_and_metadata(
-                Arc::new(
-                    crate::adapters::postgres_marketplace::PostgresMarketplaceRead::new(db.clone()),
-                ),
-                trades.clone(),
-                Arc::new(crate::adapters::postgres::PostgresStore::new(db.clone())),
-                Arc::new(
-                    crate::adapters::postgres_offer_metadata::PostgresOfferMetadataStore::new(
-                        db.clone(),
-                    ),
+        let mut marketplace = crate::marketplace::MarketplaceService::with_credentials_and_metadata(
+            Arc::new(
+                crate::adapters::postgres_marketplace::PostgresMarketplaceRead::new(db.clone()),
+            ),
+            trades.clone(),
+            Arc::new(crate::adapters::postgres::PostgresStore::new(db.clone())),
+            Arc::new(
+                crate::adapters::postgres_offer_metadata::PostgresOfferMetadataStore::new(
+                    db.clone(),
                 ),
             ),
         );
+        if let Some(base_url) = config.media_public_base_url.as_deref() {
+            let urls = Arc::new(
+                crate::storage::PublicMediaUrlStore::new(base_url)
+                    .map_err(|error| crate::error::AppError::Config(error.to_string()))?,
+            );
+            marketplace = marketplace.with_media(Arc::new(
+                crate::adapters::postgres_offer_media::PostgresOfferMediaStore::new(
+                    db.clone(),
+                    urls,
+                ),
+            ));
+        }
+        let marketplace = Arc::new(marketplace);
         let preferences = Arc::new(crate::preferences::PreferencesService::new(Arc::new(
             crate::adapters::postgres_preferences::PostgresPreferencesStore::new(db.clone()),
         )));
@@ -75,7 +83,6 @@ impl AppState {
             config: Arc::new(config),
             db,
             redis,
-            // storage,
         })
     }
 }

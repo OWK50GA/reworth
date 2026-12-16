@@ -50,6 +50,7 @@ fn domain(row: Row) -> Result<OfferMetadata, String> {
         restrictions: row.restrictions,
         redemption_start_at: row.redemption_start_at.map(|v| v.to_rfc3339()),
         redemption_end_at: row.redemption_end_at.map(|v| v.to_rfc3339()),
+        media: Vec::new(),
     })
 }
 fn timestamp(value: Option<&String>) -> Result<Option<DateTime<Utc>>, String> {

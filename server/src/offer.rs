@@ -15,6 +15,15 @@ pub struct OfferMerchant {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct OfferMedia {
+    pub id: Uuid,
+    pub media_type: String,
+    pub url: String,
+    pub alt_text: Option<String>,
+    pub position: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct OfferMetadata {
     pub listing_id: Uuid,
     pub version: i32,
@@ -29,6 +38,8 @@ pub struct OfferMetadata {
     pub restrictions: Option<String>,
     pub redemption_start_at: Option<String>,
     pub redemption_end_at: Option<String>,
+    #[serde(default)]
+    pub media: Vec<OfferMedia>,
 }
 
 impl OfferMetadata {
@@ -58,6 +69,11 @@ pub trait OfferMetadataStore: Send + Sync {
         version: i32,
     ) -> Result<Option<OfferMetadata>, String>;
     async fn append(&self, metadata: OfferMetadata) -> Result<OfferMetadata, String>;
+}
+
+#[async_trait]
+pub trait OfferMediaStore: Send + Sync {
+    async fn list(&self, listing_id: Uuid, version: i32) -> Result<Vec<OfferMedia>, String>;
 }
 
 fn parse_time(value: &str) -> Option<DateTime<Utc>> {

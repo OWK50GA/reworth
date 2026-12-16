@@ -249,8 +249,9 @@ alternatives while still prioritizing Offers they can use on the intended date.
 Offer descriptive data is versioned separately from settlement state. Each
 metadata version includes the title, description, merchant display JSON, city,
 currency, categories, redemption instructions, restrictions, and redemption
-window. The settlement listing identity and expiry remain stable; publishing a
-metadata revision creates the next metadata version. Merchant display data is
+window. It may also contain ordered `media` items with client-safe URLs and
+alt text. The settlement listing identity and expiry remain stable; publishing
+a metadata revision creates the next metadata version. Merchant display data is
 not a registered merchant profile and `verified` is only true when set by
 trusted backend provisioning.
 
@@ -345,6 +346,11 @@ ownership transfer. The
 listing `expires_at` value is the purchase/listing expiry; it does not claim a
 verified expiry for the underlying Pass. The metadata endpoint returns the
 latest version by default or a requested positive version.
+
+Media URLs are emitted only when `MEDIA_PUBLIC_BASE_URL` is configured. The
+database stores object keys, while clients receive resolved URLs; clients must
+not construct storage URLs from internal keys. Uploading media is not a public
+endpoint yet and remains a controlled provisioning operation.
 
 ## Create an Offer
 

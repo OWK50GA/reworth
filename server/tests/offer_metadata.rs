@@ -111,6 +111,7 @@ async fn metadata_versions_persist_and_drive_redemption_date_matching() {
         restrictions: Some("Lekki studio only".into()),
         redemption_start_at: Some((now - Duration::hours(1)).to_rfc3339()),
         redemption_end_at: Some((now + Duration::hours(3)).to_rfc3339()),
+        media: vec![],
     };
     store.append(first).await.unwrap();
     store
@@ -128,6 +129,7 @@ async fn metadata_versions_persist_and_drive_redemption_date_matching() {
             restrictions: Some("Lekki studio only".into()),
             redemption_start_at: Some((now - Duration::hours(1)).to_rfc3339()),
             redemption_end_at: Some((now + Duration::hours(3)).to_rfc3339()),
+            media: vec![],
         })
         .await
         .unwrap();
