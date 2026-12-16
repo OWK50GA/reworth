@@ -174,7 +174,7 @@ fn validate_search(value: &SavedSearchInput) -> PreferencesResult<()> {
     if value
         .name
         .as_ref()
-        .is_some_and(|v| v.trim().is_empty() || v.chars().count() > 100)
+        .is_some_and(|v| v.trim().is_empty() || v.contains('\0') || v.chars().count() > 100)
     {
         return Err(PreferencesError::Invalid(
             "saved search name must be 1 to 100 characters",
@@ -209,7 +209,7 @@ fn validate(value: &Preferences) -> PreferencesResult<()> {
     if value
         .city
         .as_ref()
-        .is_some_and(|v| v.trim().is_empty() || v.chars().count() > 120)
+        .is_some_and(|v| v.trim().is_empty() || v.contains('\0') || v.chars().count() > 120)
     {
         return Err(PreferencesError::Invalid(
             "city must be 1 to 120 characters",
@@ -218,7 +218,7 @@ fn validate(value: &Preferences) -> PreferencesResult<()> {
     if value
         .timezone
         .as_ref()
-        .is_some_and(|v| v.trim().is_empty() || v.chars().count() > 64)
+        .is_some_and(|v| v.trim().is_empty() || v.contains('\0') || v.chars().count() > 64)
     {
         return Err(PreferencesError::Invalid(
             "timezone must be 1 to 64 characters",
@@ -237,7 +237,7 @@ fn validate(value: &Preferences) -> PreferencesResult<()> {
         || value
             .categories
             .iter()
-            .any(|v| v.trim().is_empty() || v.chars().count() > 50)
+            .any(|v| v.trim().is_empty() || v.contains('\0') || v.chars().count() > 50)
     {
         return Err(PreferencesError::Invalid(
             "categories must contain at most 20 non-empty values of 50 characters",

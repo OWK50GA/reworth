@@ -41,6 +41,7 @@ const COLUMNS: &str = "id,kind,title,body,data,read_at,saved_at,created_at";
 impl NotificationStore for PostgresNotificationStore {
     async fn create(&self, draft: NotificationDraft) -> NotificationResult<Notification> {
         let id = Uuid::new_v4();
+        let dedupe_key = draft.dedupe_key.clone();
         let mut tx = self
             .pool
             .begin()
@@ -63,18 +64,30 @@ impl NotificationStore for PostgresNotificationStore {
                 }
             }
         };
-        sqlx::query("INSERT INTO notifications (id,user_id,guest_session_id,trade_id,dedupe_key,kind,title,body,data) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING")
+        let inserted_id = sqlx::query_scalar::<_, Uuid>("INSERT INTO notifications (id,user_id,guest_session_id,trade_id,dedupe_key,kind,title,body,data) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING RETURNING id")
             .bind(id).bind(user_id).bind(guest_session_id).bind(draft.trade_id).bind(draft.dedupe_key).bind(draft.kind).bind(draft.title).bind(draft.body).bind(draft.data)
-            .execute(&mut *tx).await.map_err(|_| NotificationError::Unavailable)?;
+            .fetch_optional(&mut *tx).await.map_err(|_| NotificationError::Unavailable)?;
+        let notification_id = match inserted_id {
+            Some(id) => id,
+            None => {
+                sqlx::query_scalar::<_, Uuid>("SELECT id FROM notifications WHERE dedupe_key=$1")
+                    .bind(dedupe_key)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(|_| NotificationError::Unavailable)?
+                    .ok_or(NotificationError::Unavailable)?
+            }
+        };
+        let row =
+            sqlx::query_as::<_, Row>(&format!("SELECT {COLUMNS} FROM notifications WHERE id=$1"))
+                .bind(notification_id)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(|_| NotificationError::Unavailable)?;
         tx.commit()
             .await
             .map_err(|_| NotificationError::Unavailable)?;
-        sqlx::query_as::<_, Row>(&format!("SELECT {COLUMNS} FROM notifications WHERE id=$1"))
-            .bind(id)
-            .fetch_one(&self.pool)
-            .await
-            .map(domain)
-            .map_err(|_| NotificationError::Unavailable)
+        Ok(domain(row))
     }
     async fn list(
         &self,
@@ -91,12 +104,30 @@ impl NotificationStore for PostgresNotificationStore {
         } else {
             ""
         };
+        let cursor = if let Some(after_id) = after {
+            sqlx::query_scalar::<_, DateTime<Utc>>(&format!(
+                "SELECT created_at FROM notifications WHERE id=$1 AND {column}=$2{guest_filter}"
+            ))
+            .bind(after_id)
+            .bind(recipient_id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|_| NotificationError::Unavailable)?
+            .map(|created_at| (created_at, after_id))
+        } else {
+            None
+        };
+        let cursor_is_valid = after.is_none() || cursor.is_some();
+        let cursor_created_at = cursor.as_ref().map(|(created_at, _)| *created_at);
+        let cursor_id = cursor.map(|(_, id)| id);
         let query = format!(
-            "SELECT {COLUMNS} FROM notifications WHERE {column}=$1 AND ($2::uuid IS NULL OR id<$2){guest_filter} ORDER BY id DESC LIMIT $3"
+            "SELECT {COLUMNS} FROM notifications WHERE {column}=$1 AND $2::boolean AND ($3::timestamptz IS NULL OR (created_at,id)<($3,$4)){guest_filter} ORDER BY created_at DESC,id DESC LIMIT $5"
         );
         let mut rows = sqlx::query_as::<_, Row>(&query)
             .bind(recipient_id)
-            .bind(after)
+            .bind(cursor_is_valid)
+            .bind(cursor_created_at)
+            .bind(cursor_id)
             .bind(i64::from(limit) + 1)
             .fetch_all(&self.pool)
             .await
@@ -201,7 +232,7 @@ impl NotificationStore for PostgresNotificationStore {
             Vec::new()
         } else {
             sqlx::query_as::<_, Row>(&format!(
-                "SELECT {COLUMNS} FROM notifications WHERE {column}=$1 AND id = ANY($2){guest_filter} ORDER BY id DESC"
+                "SELECT {COLUMNS} FROM notifications WHERE {column}=$1 AND id = ANY($2){guest_filter} ORDER BY created_at DESC,id DESC"
             ))
             .bind(recipient_id)
             .bind(&accepted)

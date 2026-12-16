@@ -155,3 +155,41 @@ async fn inbox_lists_and_marks_only_the_authenticated_users_notifications() {
     ));
     db.finish().await;
 }
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL via TEST_DATABASE_URL"]
+async fn duplicate_dedupe_key_returns_existing_notification() {
+    let db = Database::new().await;
+    let user = Uuid::new_v4();
+    sqlx::query("INSERT INTO users (id,email,password_hash) VALUES ($1,$2,$3)")
+        .bind(user)
+        .bind("dedupe@example.com")
+        .bind("test-hash")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let service =
+        NotificationService::new(Arc::new(PostgresNotificationStore::new(db.pool.clone())));
+    let draft = || NotificationDraft {
+        recipient: NotificationRecipient::Account(user),
+        kind: "trade_completed".into(),
+        title: "Checkout complete".into(),
+        body: "Your Pass is ready".into(),
+        data: json!({}),
+        trade_id: None,
+        dedupe_key: Some("trade:dedupe-test:completed".into()),
+    };
+    let first = service.publish(draft()).await.unwrap();
+    let second = service.publish(draft()).await.unwrap();
+    assert_eq!(first.id, second.id);
+    assert_eq!(
+        service
+            .list(NotificationRecipient::Account(user), None, 20)
+            .await
+            .unwrap()
+            .items
+            .len(),
+        1
+    );
+    db.finish().await;
+}

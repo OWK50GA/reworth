@@ -471,7 +471,7 @@ impl TradeRepository for PostgresTradeRepository {
                 .map_err(db_error)?;
             sqlx::query("UPDATE outbox_events SET published_at = clock_timestamp() WHERE trade_id = $1 AND kind = 'reconcile_trade'")
                 .bind(row.trade_id).execute(&mut *tx).await.map_err(db_error)?;
-            sqlx::query("UPDATE guest_sessions SET active_transaction_count=active_transaction_count-1,expires_at=CASE WHEN active_transaction_count>1 THEN expires_at ELSE GREATEST(last_meaningful_activity_at+interval '7 days',LEAST(last_meaningful_activity_at+interval '90 days',last_meaningful_activity_at+interval '7 days'+LEAST(activity_score+consistency_score,83)*interval '1 day')) END WHERE id=$1 AND revoked_at IS NULL AND active_transaction_count>0")
+            sqlx::query("UPDATE guest_sessions SET active_transaction_count=active_transaction_count-1,expires_at=CASE WHEN active_transaction_count>1 THEN expires_at ELSE GREATEST(clock_timestamp()+interval '30 days',last_meaningful_activity_at+interval '7 days',LEAST(last_meaningful_activity_at+interval '90 days',last_meaningful_activity_at+interval '7 days'+LEAST(activity_score+consistency_score,83)*interval '1 day')) END WHERE id=$1 AND revoked_at IS NULL AND active_transaction_count>0")
                 .bind(row.buyer_id).execute(&mut *tx).await.map_err(db_error)?;
         }
         sqlx::query("UPDATE trade_workflows SET phase = $2, invoice_address = $3, unresolved = false, lease_token = NULL, lease_until = NULL, next_attempt_at = clock_timestamp() + $4::bigint * interval '1 millisecond' WHERE trade_id = $1")
@@ -561,7 +561,7 @@ impl TradeRepository for PostgresTradeRepository {
             "Your Pass is ready.",
         )
         .await?;
-        sqlx::query("UPDATE guest_sessions SET active_transaction_count=active_transaction_count-1,expires_at=CASE WHEN active_transaction_count>1 THEN expires_at ELSE GREATEST(last_meaningful_activity_at+interval '7 days',LEAST(last_meaningful_activity_at+interval '90 days',last_meaningful_activity_at+interval '7 days'+LEAST(activity_score+consistency_score,83)*interval '1 day')) END WHERE id=$1 AND revoked_at IS NULL AND active_transaction_count>0")
+        sqlx::query("UPDATE guest_sessions SET active_transaction_count=active_transaction_count-1,expires_at=CASE WHEN active_transaction_count>1 THEN expires_at ELSE GREATEST(clock_timestamp()+interval '30 days',last_meaningful_activity_at+interval '7 days',LEAST(last_meaningful_activity_at+interval '90 days',last_meaningful_activity_at+interval '7 days'+LEAST(activity_score+consistency_score,83)*interval '1 day')) END WHERE id=$1 AND revoked_at IS NULL AND active_transaction_count>0")
             .bind(row.buyer_id).execute(&mut *tx).await.map_err(db_error)?;
         sqlx::query("UPDATE outbox_events SET published_at = clock_timestamp() WHERE trade_id = $1 AND kind = 'reconcile_trade'")
             .bind(row.trade_id).execute(&mut *tx).await.map_err(db_error)?;
