@@ -90,6 +90,21 @@ settles a received hold; it does not fund a buyer wallet, initiate a payer-side
 payment, convert fiat, or pay out a seller. See [Fiber adapter](fiber-adapter.md)
 for the exact live validation still outstanding.
 
+## Seed staging Offers
+
+For frontend development, seed repeatable public Offers after the database
+migrations have run. The script creates the required entitlement, credential,
+listing, and Offer metadata rows; it does not create trades or payment state.
+
+From the repository root, with the Neon staging URL:
+
+```bash
+NODE_ENV=staging DATABASE_URL='postgresql://…?sslmode=require' ./server/scripts/seed-offers.sh
+```
+
+Set `SEED_COUNT` to choose between 1 and 100 Offers. The script refuses
+`NODE_ENV=production` unless `ALLOW_PRODUCTION_SEED=true` is explicitly set.
+
 ## Verification
 
 The normal local suite does not require a running database:

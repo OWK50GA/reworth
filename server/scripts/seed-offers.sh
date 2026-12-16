@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Seed disposable/staging marketplace inventory for frontend development.
+# Never run against production unless explicitly overridden.
+: "${SEED_COUNT:=12}"
+: "${NODE_ENV:=staging}"
+
+if ! [[ "$SEED_COUNT" =~ ^[0-9]+$ ]] || (( SEED_COUNT < 1 || SEED_COUNT > 100 )); then
+  echo "SEED_COUNT must be an integer between 1 and 100" >&2
+  exit 2
+fi
+
+if [[ "$NODE_ENV" == "production" && "${ALLOW_PRODUCTION_SEED:-}" != "true" ]]; then
+  echo "Refusing to seed NODE_ENV=production. Set ALLOW_PRODUCTION_SEED=true only if this is intentional." >&2
+  exit 2
+fi
+
+if [[ -n "${DATABASE_URL:-}" ]]; then
+  PSQL_TARGET=("$DATABASE_URL")
+else
+  : "${DATABASE_HOST:?Set DATABASE_URL or DATABASE_HOST}"
+  : "${DATABASE_PORT:=5432}"
+  : "${DATABASE_USER:?Set DATABASE_URL or DATABASE_USER}"
+  : "${DATABASE_PASSWORD:?Set DATABASE_URL or DATABASE_PASSWORD}"
+  : "${DATABASE_NAME:?Set DATABASE_URL or DATABASE_NAME}"
+  export PGHOST="$DATABASE_HOST"
+  export PGPORT="$DATABASE_PORT"
+  export PGUSER="$DATABASE_USER"
+  export PGPASSWORD="$DATABASE_PASSWORD"
+  export PGDATABASE="$DATABASE_NAME"
+  if [[ "${DATABASE_SSL:-false}" == "true" ]]; then
+    export PGSSLMODE="verify-full"
+    if [[ -n "${DATABASE_CA_CERT_FILE:-}" ]]; then
+      export PGSSLROOTCERT="$DATABASE_CA_CERT_FILE"
+    fi
+  fi
+  PSQL_TARGET=()
+fi
+
+command -v psql >/dev/null 2>&1 || { echo "psql is required" >&2; exit 127; }
+
+psql "${PSQL_TARGET[@]}" -v ON_ERROR_STOP=1 <<SQL
+BEGIN;
+CREATE TEMP TABLE seed_context (seller_id uuid NOT NULL) ON COMMIT DROP;
+
+DO \$seed\$
+DECLARE
+    seller uuid;
+    entitlement uuid;
+    listing uuid;
+    merchant uuid;
+    i integer;
+    amount numeric;
+    cities text[] := ARRAY['Lagos', 'Abuja', 'Ibadan', 'Port Harcourt'];
+    categories text[] := ARRAY['fitness', 'events', 'coworking', 'travel'];
+    city text;
+    category text;
+BEGIN
+    SELECT id INTO seller FROM users WHERE email = 'frontend-seed-seller@reworth.local';
+    IF seller IS NULL THEN
+        seller := md5('reworth-staging-seed-seller')::uuid;
+        INSERT INTO users (id, email, password_hash, enabled)
+        VALUES (seller, 'frontend-seed-seller@reworth.local', 'seed-account-not-for-login', true)
+        ON CONFLICT (email) DO NOTHING;
+        SELECT id INTO seller FROM users WHERE email = 'frontend-seed-seller@reworth.local';
+    END IF;
+    INSERT INTO seed_context (seller_id) VALUES (seller);
+
+   FOR i IN 1..(${SEED_COUNT}) LOOP
+        entitlement := md5('reworth-staging-seed-entitlement-' || i)::uuid;
+        listing := md5('reworth-staging-seed-listing-' || i)::uuid;
+        merchant := md5('reworth-staging-seed-merchant-' || ((i - 1) % 4 + 1))::uuid;
+        city := cities[((i - 1) % array_length(cities, 1)) + 1];
+        category := categories[((i - 1) % array_length(categories, 1)) + 1];
+        amount := (1000000 + (i * 250000))::numeric;
+
+        INSERT INTO entitlements (id, owner_id, status, reservation_id)
+        VALUES (entitlement, seller, 'available', NULL)
+        ON CONFLICT (id) DO NOTHING;
+
+        INSERT INTO credentials (id, entitlement_id, owner_id, active)
+        SELECT md5('reworth-staging-seed-credential-' || i)::uuid, entitlement, seller, true
+        WHERE NOT EXISTS (
+            SELECT 1 FROM credentials AS existing_credential
+            WHERE existing_credential.entitlement_id = entitlement
+              AND existing_credential.active
+        )
+        ON CONFLICT (id) DO NOTHING;
+
+        INSERT INTO listings (id, entitlement_id, seller_id, amount_shannons, expires_at, status)
+        VALUES (listing, entitlement, seller, amount, clock_timestamp() + interval '30 days', 'active')
+        ON CONFLICT (id) DO NOTHING;
+
+        INSERT INTO offer_metadata_versions (
+            listing_id, version, title, merchant_id, city, currency, categories,
+            redemption_start_at, redemption_end_at
+        ) VALUES (
+            listing, 1,
+            initcap(category) || ' Pass in ' || city,
+            merchant, city, 'NGN', jsonb_build_array(category),
+            clock_timestamp() + interval '1 day',
+            clock_timestamp() + interval '60 days'
+        )
+        ON CONFLICT (listing_id, version) DO NOTHING;
+    END LOOP;
+END
+\$seed\$;
+
+SELECT
+    l.id AS listing_id,
+    l.amount_shannons::text,
+    l.expires_at,
+    m.title,
+    m.city,
+    m.currency,
+    m.categories
+FROM listings l
+JOIN offer_metadata_versions m
+  ON m.listing_id = l.id AND m.version = 1
+JOIN seed_context s ON s.seller_id = l.seller_id
+WHERE l.status = 'active'
+ORDER BY l.id;
+COMMIT;
+SQL

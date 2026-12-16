@@ -287,12 +287,10 @@ hours.
 
 The shared scorer is implemented in `server/src/matching.rs` and currently has
 unit coverage for exact matches, partial matches, safety exclusions, ranking,
-and result caps. The current listing record still contains only its ID, owner,
-amount, and expiry; city, category, merchant, and currency metadata must be
-added to the Offer/catalog contract before listing publication can invoke the
-scorer or notification workers. Until then, the mobile client should treat the
-saved-search endpoints as persistence only and should not claim that alerts are
-being delivered.
+and result caps. Public listing responses now include the latest Offer metadata
+when it exists. Matching and notification workers remain a later integration
+step; saved-search persistence does not yet imply that alerts are being
+delivered.
 
 ## Browse Offers and Passes
 
@@ -304,6 +302,8 @@ entitlement and listing internally.
 GET /v1/listings?limit=20
 GET /v1/listings?limit=20&after=<next_cursor>
 GET /v1/listings/<listing_id>
+GET /v1/listings/<listing_id>/metadata
+GET /v1/listings/<listing_id>/metadata?version=2
 GET /v1/me/entitlements
 GET /v1/me/entitlements?limit=20&after=<next_cursor>
 GET /v1/entitlements/<entitlement_id>
@@ -334,8 +334,10 @@ Collection responses contain `items` and nullable `next_cursor`. Limits are
 1–100. Public results exclude expired, reserved, sold, redeemed, or otherwise
 invalid inventory. An entitlement belonging to another user is hidden.
 
-Amounts are decimal strings in native CKB shannons. Fiat prices and merchant
-catalog metadata are not currently returned.
+Amounts are decimal strings in native CKB shannons. Listing responses include a
+nullable `metadata` object containing the latest title, merchant, city,
+currency, categories, and redemption window. The metadata endpoint returns the
+latest version by default or a requested positive version.
 
 ## Create an Offer
 
