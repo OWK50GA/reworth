@@ -196,7 +196,9 @@ users create, edit, disable, and delete searches now.
 
 ### In-app notifications
 
-The authenticated inbox is available independently of push notifications:
+The in-app inbox is available independently of push notifications. Account
+users authenticate with Authorization; guest buyers use the guest secret
+returned by POST /v1/guest/session:
 
 ```text
 GET  /v1/me/notifications?limit=20&after=<cursor>
@@ -204,9 +206,37 @@ POST /v1/me/notifications/<notification_id>/read
 POST /v1/me/notifications/read-all
 ```
 
+```http
+X-Guest-Session: <guest_session>
+```
+
+Send exactly one of the two credentials. A guest feed is limited to checkout
+and payment updates for that guest session; saved-search, recommendation, and
+merchant notifications remain account-only. Guest notification kinds currently
+include payment_required, payment_received, checkout_completed,
+checkout_cancelled, and checkout_unresolved. A guest session can mark one
+notification or all visible notifications as read. The mobile app may cache
+these notifications on the device so they remain visible while offline; the
+server remains the source of truth when the session is available.
+
+For device persistence, save the notification ID and the payload returned by
+the server in protected device storage. Local copies are a presentation cache,
+not proof that payment was received. The app may save or unsave them locally
+while offline. Once a connection is available, send saved IDs to
+POST /v1/me/notifications/sync:
+
+```json
+{"notification_ids":["<notification UUID>"]}
+```
+
+The response contains the server-confirmed saved notifications and
+`rejected_ids`. Only remove a pending local save after the server confirms it.
+To clear a server-side saved marker, call
+DELETE /v1/me/notifications/<notification_id>/saved.
+
 The feed response contains `items`, `next_cursor`, and `unread_count`. Each item
-contains a stable ID, kind, title, body, structured `data`, `read_at`, and
-`created_at`. Notification creation is backend-internal; the mobile client only
+contains a stable ID, kind, title, body, structured `data`, `read_at`, `saved`,
+and `created_at`. Notification creation is backend-internal; the mobile client only
 reads and acknowledges notifications. Push delivery is intentionally deferred
 until after the hackathon.
 
@@ -293,8 +323,10 @@ Configure Android App Links and iOS Universal Links for `/offers/*`; the web
 fallback should use the same path and call `GET /v1/listings/<listing_id>`.
 
 Opening a link does not require authentication. Viewing a public Offer is
-allowed, while checkout still sends the user through the authenticated flow.
-The API response contains public Offer data only. Expired, sold, unavailable,
+public, and checkout may use either an account token or a guest session created
+with POST /v1/guest/session. Saved searches, personalized alerts, account
+recovery, and seller operations remain account-only. The API response contains
+public Offer data only. Expired, sold, unavailable,
 or missing Offers should render a terminal state rather than exposing payment,
 Fiber, credential, or seller-private information.
 
@@ -332,9 +364,68 @@ backend setup.
 
 ## Checkout and payment progress
 
+Pseudonymous checkout is supported through a guest session. Create one before
+starting a guest checkout:
+
+```http
+POST /v1/guest/session
+```
+
+The response contains a session ID, a one-time `guest_session` secret, and its
+expiry. Store the secret in protected device storage and send it on buyer trade
+requests:
+
+```http
+X-Guest-Session: <guest_session>
+```
+
+Guest and account credentials are mutually exclusive. Sellers and entitlement
+management remain account-only. Guest sessions are recognized pseudonymously;
+the raw secret is not persisted by the server. Losing both the device secret
+and any future recovery artifact means the guest cannot recover the checkout.
+
+Guest-session persistence also records meaningful-activity counters, adaptive
+expiry inputs, active transaction count, and eventual account linkage. The
+current policy defines a 7-day initial/minimum inactivity window and a 90-day
+maximum window. Expiry is calculated from meaningful transaction activity and
+consistency over time; ordinary browsing will not reset the session. Active
+transaction pinning is represented by
+`active_transaction_count` and will prevent expiry while a trade is unresolved.
+
+When a guest signs in or creates an account, keep the guest secret and call:
+
+```http
+POST /v1/guest/session/link
+Authorization: Bearer <account token>
+X-Guest-Session: <guest_session>
+```
+
+This operation is idempotent. It associates the guest session with the account,
+moves its eligible notification history to the account inbox, removes duplicate
+events already present in that inbox, and keeps trades and their audit records
+unchanged. If the guest still has an active trade, the session remains pinned
+until that trade reaches a terminal state.
+
+An idle guest session can be explicitly revoked:
+
+POST /v1/guest/session/revoke
+X-Guest-Session: <guest_session>
+
+Revocation returns `409` while a checkout is active. Invalid and revoked
+sessions use a generic error response.
+
 ```http
 POST /v1/trades
 Authorization: Bearer <buyer token>
+Idempotency-Key: <new nonzero UUID>
+Content-Type: application/json
+```
+
+For guest checkout, omit Authorization and send the guest secret instead:
+
+```http
+POST /v1/trades
+X-Guest-Session: <guest_session>
 Idempotency-Key: <new nonzero UUID>
 Content-Type: application/json
 ```
@@ -349,6 +440,8 @@ The normal response is `202 Accepted` with a `Location` header. Poll:
 GET /v1/trades/<trade_id>
 Authorization: Bearer <buyer or seller token>
 ```
+
+Guest buyers use X-Guest-Session for the same trade and cancellation routes.
 
 Statuses are:
 
@@ -379,6 +472,13 @@ POST /v1/entitlements/<entitlement_id>/redeem
 Authorization: Bearer <owner token>
 ```
 
+Guest buyers omit Authorization and send:
+
+```http
+POST /v1/entitlements/<entitlement_id>/redeem
+X-Guest-Session: <guest_session>
+```
+
 The body is empty. A successful response returns the Pass with
 `status: "redeemed"`; a second attempt returns `409`. Do not display the
 internal `credential_id` as a QR code or merchant credential. Merchant operator
@@ -394,15 +494,13 @@ Keep the local demo layer until the API client supports loading, empty,
 authentication-error, payment-pending, reconciling, cancellation, and server
 error states for each screen.
 
-## Future accountless mode
+## Guest cleanup and recovery
 
-Accountless use is planned, not a current endpoint. A restricted guest session
-could use a short-lived signed token or device-bound identifier. Guests could
-browse Offers, open/share public links, save local Watches, and opt into alerts.
-
-An account would still be required to own or resell a Pass, start a payment,
-receive seller proceeds, redeem a Pass, or recover activity on another device.
-Keep `guest` and `authenticated` session states separate in the frontend.
+Guest sessions are cleaned up in the background after expiry or revocation when
+no transaction is pinned. Active transactions are never removed by cleanup.
+Terminal guest notifications are retained for 30 days; account-linked
+notifications are retained by the account inbox. If a device loses its guest
+secret, the server cannot recover that pseudonymous session.
 
 ## Frontend naming and state mapping
 

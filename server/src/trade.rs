@@ -70,6 +70,24 @@ pub trait TradeRepository: Send + Sync {
     ) -> PortResult<PurchaseState>;
     async fn get_purchase(&self, id: TradeId, actor: Uuid) -> PortResult<PurchaseState>;
     async fn cancel_purchase(&self, id: TradeId, buyer: Uuid) -> PortResult<PurchaseState>;
+    async fn get_purchase_for_principal(
+        &self,
+        id: TradeId,
+        actor: Uuid,
+        guest: bool,
+    ) -> PortResult<PurchaseState> {
+        let _ = guest;
+        self.get_purchase(id, actor).await
+    }
+    async fn cancel_purchase_for_principal(
+        &self,
+        id: TradeId,
+        buyer: Uuid,
+        guest: bool,
+    ) -> PortResult<PurchaseState> {
+        let _ = guest;
+        self.cancel_purchase(id, buyer).await
+    }
     /// Claim one due outbox job with a bounded lease, reclaimable after a crash.
     async fn claim(&self, lease: Duration) -> PortResult<Option<TradeWork>>;
     /// Validate payment identity and atomically apply an observation. A Received
@@ -124,9 +142,29 @@ impl TradeService {
     pub async fn get(&self, id: TradeId, actor: Uuid) -> PortResult<PurchaseState> {
         self.repository.get_purchase(id, actor).await
     }
+    pub async fn get_for_principal(
+        &self,
+        id: TradeId,
+        actor: Uuid,
+        guest: bool,
+    ) -> PortResult<PurchaseState> {
+        self.repository
+            .get_purchase_for_principal(id, actor, guest)
+            .await
+    }
     /// Records intent. Does not claim funds have been cancelled or released.
     pub async fn cancel(&self, id: TradeId, buyer: Uuid) -> PortResult<PurchaseState> {
         self.repository.cancel_purchase(id, buyer).await
+    }
+    pub async fn cancel_for_principal(
+        &self,
+        id: TradeId,
+        buyer: Uuid,
+        guest: bool,
+    ) -> PortResult<PurchaseState> {
+        self.repository
+            .cancel_purchase_for_principal(id, buyer, guest)
+            .await
     }
 
     /// Process at most one durable job. Errors preserve work for retry; no lease

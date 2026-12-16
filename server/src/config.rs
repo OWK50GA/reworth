@@ -45,6 +45,17 @@ pub struct Config {
     pub trust_proxy_headers: bool,
     pub trusted_proxy_ips: Vec<IpAddr>,
     pub redis_default_ttl: u64,
+    pub rate_limit_window_seconds: u64,
+    pub guest_session_rate_limit: u64,
+    pub guest_trade_rate_limit: u64,
+    pub guest_trade_ip_rate_limit: u64,
+    pub guest_poll_rate_limit: u64,
+    pub guest_poll_ip_rate_limit: u64,
+    pub guest_cancel_rate_limit: u64,
+    pub guest_cancel_ip_rate_limit: u64,
+    pub notification_rate_limit: u64,
+    pub notification_ip_rate_limit: u64,
+    pub guest_max_active_trades: u32,
     pub jwt_access_secret: String,
 
     pub fiber_rpc_url: String,
@@ -92,6 +103,23 @@ impl fmt::Debug for Config {
             .field("trust_proxy_headers", &self.trust_proxy_headers)
             .field("trusted_proxy_ips", &self.trusted_proxy_ips)
             .field("redis_default_ttl", &self.redis_default_ttl)
+            .field("rate_limit_window_seconds", &self.rate_limit_window_seconds)
+            .field("guest_session_rate_limit", &self.guest_session_rate_limit)
+            .field("guest_trade_rate_limit", &self.guest_trade_rate_limit)
+            .field("guest_trade_ip_rate_limit", &self.guest_trade_ip_rate_limit)
+            .field("guest_poll_rate_limit", &self.guest_poll_rate_limit)
+            .field("guest_poll_ip_rate_limit", &self.guest_poll_ip_rate_limit)
+            .field("guest_cancel_rate_limit", &self.guest_cancel_rate_limit)
+            .field(
+                "guest_cancel_ip_rate_limit",
+                &self.guest_cancel_ip_rate_limit,
+            )
+            .field("notification_rate_limit", &self.notification_rate_limit)
+            .field(
+                "notification_ip_rate_limit",
+                &self.notification_ip_rate_limit,
+            )
+            .field("guest_max_active_trades", &self.guest_max_active_trades)
             .field("jwt_access_secret", &"[REDACTED]")
             .field("fiber_rpc_url", &self.fiber_rpc_url)
             .field("fiber_rpc_timeout_seconds", &self.fiber_rpc_timeout_seconds)
@@ -153,6 +181,33 @@ impl Config {
             ));
         }
         let redis_default_ttl = optional_parse("REDIS_DEFAULT_TTL", 900_u64)?;
+        let rate_limit_window_seconds = optional_parse("RATE_LIMIT_WINDOW_SECONDS", 60_u64)?;
+        let guest_session_rate_limit = optional_parse("GUEST_SESSION_RATE_LIMIT", 5_u64)?;
+        let guest_trade_rate_limit = optional_parse("GUEST_TRADE_RATE_LIMIT", 5_u64)?;
+        let guest_trade_ip_rate_limit = optional_parse("GUEST_TRADE_IP_RATE_LIMIT", 20_u64)?;
+        let guest_poll_rate_limit = optional_parse("GUEST_POLL_RATE_LIMIT", 60_u64)?;
+        let guest_poll_ip_rate_limit = optional_parse("GUEST_POLL_IP_RATE_LIMIT", 120_u64)?;
+        let guest_cancel_rate_limit = optional_parse("GUEST_CANCEL_RATE_LIMIT", 10_u64)?;
+        let guest_cancel_ip_rate_limit = optional_parse("GUEST_CANCEL_IP_RATE_LIMIT", 30_u64)?;
+        let notification_rate_limit = optional_parse("NOTIFICATION_RATE_LIMIT", 30_u64)?;
+        let notification_ip_rate_limit = optional_parse("NOTIFICATION_IP_RATE_LIMIT", 60_u64)?;
+        let guest_max_active_trades = optional_parse("GUEST_MAX_ACTIVE_TRADES", 3_u32)?;
+        if rate_limit_window_seconds == 0
+            || guest_session_rate_limit == 0
+            || guest_trade_rate_limit == 0
+            || guest_trade_ip_rate_limit == 0
+            || guest_poll_rate_limit == 0
+            || guest_poll_ip_rate_limit == 0
+            || guest_cancel_rate_limit == 0
+            || guest_cancel_ip_rate_limit == 0
+            || notification_rate_limit == 0
+            || notification_ip_rate_limit == 0
+            || guest_max_active_trades == 0
+        {
+            return Err(AppError::Config(
+                "rate limits and GUEST_MAX_ACTIVE_TRADES must be positive".into(),
+            ));
+        }
 
         let jwt_access_secret = required("JWT_ACCESS_SECRET")?;
         if jwt_access_secret.len() < 32 {
@@ -201,6 +256,17 @@ impl Config {
             trust_proxy_headers,
             trusted_proxy_ips,
             redis_default_ttl,
+            rate_limit_window_seconds,
+            guest_session_rate_limit,
+            guest_trade_rate_limit,
+            guest_trade_ip_rate_limit,
+            guest_poll_rate_limit,
+            guest_poll_ip_rate_limit,
+            guest_cancel_rate_limit,
+            guest_cancel_ip_rate_limit,
+            notification_rate_limit,
+            notification_ip_rate_limit,
+            guest_max_active_trades,
             jwt_access_secret,
             fiber_rpc_url,
             fiber_settlement_key_file,

@@ -142,8 +142,14 @@ impl PreferencesStore for PostgresPreferencesStore {
             OnboardingStatus::Completed => "completed",
             OnboardingStatus::Skipped => "skipped",
         };
-        sqlx::query("INSERT INTO user_onboarding (user_id,version,status,completed_at,skipped_at) VALUES ($1,$2,$3,CASE WHEN $3='completed' THEN now() END,CASE WHEN $3='skipped' THEN now() END) ON CONFLICT (user_id) DO UPDATE SET version=EXCLUDED.version,status=EXCLUDED.status,completed_at=CASE WHEN user_onboarding.version=EXCLUDED.version AND user_onboarding.status=EXCLUDED.status THEN user_onboarding.completed_at ELSE EXCLUDED.completed_at END,skipped_at=CASE WHEN user_onboarding.version=EXCLUDED.version AND user_onboarding.status=EXCLUDED.status THEN user_onboarding.skipped_at ELSE EXCLUDED.skipped_at END,updated_at=now()").bind(user_id).bind(i32::try_from(version).map_err(|_| PreferencesError::Invalid("version is too large"))?).bind(status).execute(&self.pool).await.map_err(|_| PreferencesError::Unavailable)?;
-        self.onboarding(user_id).await
+        sqlx::query_as::<_, OnboardingRow>("INSERT INTO user_onboarding (user_id,version,status,completed_at,skipped_at) VALUES ($1,$2,$3,CASE WHEN $3='completed' THEN now() END,CASE WHEN $3='skipped' THEN now() END) ON CONFLICT (user_id) DO UPDATE SET version=EXCLUDED.version,status=EXCLUDED.status,completed_at=CASE WHEN user_onboarding.version=EXCLUDED.version AND user_onboarding.status=EXCLUDED.status THEN user_onboarding.completed_at ELSE EXCLUDED.completed_at END,skipped_at=CASE WHEN user_onboarding.version=EXCLUDED.version AND user_onboarding.status=EXCLUDED.status THEN user_onboarding.skipped_at ELSE EXCLUDED.skipped_at END,updated_at=now() RETURNING version,status,completed_at,skipped_at")
+            .bind(user_id)
+            .bind(i32::try_from(version).map_err(|_| PreferencesError::Invalid("version is too large"))?)
+            .bind(status)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|_| PreferencesError::Unavailable)
+            .and_then(onboarding)
     }
     async fn preferences(&self, user_id: Uuid) -> PreferencesResult<Preferences> {
         sqlx::query("INSERT INTO user_preferences (user_id) VALUES ($1) ON CONFLICT DO NOTHING")
@@ -162,8 +168,24 @@ impl PreferencesStore for PostgresPreferencesStore {
             serde_json::to_value(&value.categories).map_err(|_| PreferencesError::Unavailable)?;
         let merchants =
             serde_json::to_value(&value.merchant_ids).map_err(|_| PreferencesError::Unavailable)?;
-        sqlx::query("INSERT INTO user_preferences (user_id,city,timezone,currency,categories,merchant_ids,minimum_price,maximum_price,availability_alerts_enabled,push_alerts_enabled,email_alerts_enabled,quiet_hours_start,quiet_hours_end) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (user_id) DO UPDATE SET city=EXCLUDED.city,timezone=EXCLUDED.timezone,currency=EXCLUDED.currency,categories=EXCLUDED.categories,merchant_ids=EXCLUDED.merchant_ids,minimum_price=EXCLUDED.minimum_price,maximum_price=EXCLUDED.maximum_price,availability_alerts_enabled=EXCLUDED.availability_alerts_enabled,push_alerts_enabled=EXCLUDED.push_alerts_enabled,email_alerts_enabled=EXCLUDED.email_alerts_enabled,quiet_hours_start=EXCLUDED.quiet_hours_start,quiet_hours_end=EXCLUDED.quiet_hours_end,updated_at=now()").bind(user_id).bind(&value.city).bind(&value.timezone).bind(&value.currency).bind(categories).bind(merchants).bind(&value.minimum_price).bind(&value.maximum_price).bind(value.availability_alerts_enabled).bind(value.push_alerts_enabled).bind(value.email_alerts_enabled).bind(&value.quiet_hours_start).bind(&value.quiet_hours_end).execute(&self.pool).await.map_err(|_| PreferencesError::Unavailable)?;
-        self.preferences(user_id).await
+        sqlx::query_as::<_, PreferencesRow>("INSERT INTO user_preferences (user_id,city,timezone,currency,categories,merchant_ids,minimum_price,maximum_price,availability_alerts_enabled,push_alerts_enabled,email_alerts_enabled,quiet_hours_start,quiet_hours_end) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (user_id) DO UPDATE SET city=EXCLUDED.city,timezone=EXCLUDED.timezone,currency=EXCLUDED.currency,categories=EXCLUDED.categories,merchant_ids=EXCLUDED.merchant_ids,minimum_price=EXCLUDED.minimum_price,maximum_price=EXCLUDED.maximum_price,availability_alerts_enabled=EXCLUDED.availability_alerts_enabled,push_alerts_enabled=EXCLUDED.push_alerts_enabled,email_alerts_enabled=EXCLUDED.email_alerts_enabled,quiet_hours_start=EXCLUDED.quiet_hours_start,quiet_hours_end=EXCLUDED.quiet_hours_end,updated_at=now() RETURNING city,timezone,currency,categories,merchant_ids,minimum_price,maximum_price,availability_alerts_enabled,push_alerts_enabled,email_alerts_enabled,quiet_hours_start,quiet_hours_end")
+            .bind(user_id)
+            .bind(&value.city)
+            .bind(&value.timezone)
+            .bind(&value.currency)
+            .bind(categories)
+            .bind(merchants)
+            .bind(&value.minimum_price)
+            .bind(&value.maximum_price)
+            .bind(value.availability_alerts_enabled)
+            .bind(value.push_alerts_enabled)
+            .bind(value.email_alerts_enabled)
+            .bind(&value.quiet_hours_start)
+            .bind(&value.quiet_hours_end)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|_| PreferencesError::Unavailable)
+            .and_then(preferences)
     }
     async fn saved_searches(&self, user_id: Uuid) -> PreferencesResult<Vec<SavedSearch>> {
         sqlx::query_as::<_, SavedSearchRow>("SELECT id,name,city,currency,categories,merchant_ids,minimum_price,maximum_price,intended_redemption_at,availability_only,enabled,created_at,updated_at FROM saved_searches WHERE user_id=$1 ORDER BY created_at,id")
@@ -179,8 +201,23 @@ impl PreferencesStore for PostgresPreferencesStore {
             serde_json::to_value(&value.categories).map_err(|_| PreferencesError::Unavailable)?;
         let merchants =
             serde_json::to_value(&value.merchant_ids).map_err(|_| PreferencesError::Unavailable)?;
-        sqlx::query("INSERT INTO saved_searches (id,user_id,name,city,currency,categories,merchant_ids,minimum_price,maximum_price,intended_redemption_at,availability_only,enabled) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)").bind(id).bind(user_id).bind(value.name).bind(value.city).bind(value.currency).bind(categories).bind(merchants).bind(value.minimum_price).bind(value.maximum_price).bind(parse_timestamp(value.intended_redemption_at.as_deref())).bind(value.availability_only).bind(value.enabled).execute(&self.pool).await.map_err(|_| PreferencesError::Unavailable)?;
-        self.saved_search_by_id(user_id, id).await
+        sqlx::query_as::<_, SavedSearchRow>("INSERT INTO saved_searches (id,user_id,name,city,currency,categories,merchant_ids,minimum_price,maximum_price,intended_redemption_at,availability_only,enabled) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id,name,city,currency,categories,merchant_ids,minimum_price,maximum_price,intended_redemption_at,availability_only,enabled,created_at,updated_at")
+            .bind(id)
+            .bind(user_id)
+            .bind(value.name)
+            .bind(value.city)
+            .bind(value.currency)
+            .bind(categories)
+            .bind(merchants)
+            .bind(value.minimum_price)
+            .bind(value.maximum_price)
+            .bind(parse_timestamp(value.intended_redemption_at.as_deref()))
+            .bind(value.availability_only)
+            .bind(value.enabled)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|_| PreferencesError::Unavailable)
+            .and_then(saved_search)
     }
     async fn update_saved_search(
         &self,
@@ -192,11 +229,26 @@ impl PreferencesStore for PostgresPreferencesStore {
             serde_json::to_value(&value.categories).map_err(|_| PreferencesError::Unavailable)?;
         let merchants =
             serde_json::to_value(&value.merchant_ids).map_err(|_| PreferencesError::Unavailable)?;
-        let result=sqlx::query("UPDATE saved_searches SET name=$3,city=$4,currency=$5,categories=$6,merchant_ids=$7,minimum_price=$8,maximum_price=$9,intended_redemption_at=$10,availability_only=$11,enabled=$12,updated_at=now() WHERE user_id=$1 AND id=$2").bind(user_id).bind(id).bind(value.name).bind(value.city).bind(value.currency).bind(categories).bind(merchants).bind(value.minimum_price).bind(value.maximum_price).bind(parse_timestamp(value.intended_redemption_at.as_deref())).bind(value.availability_only).bind(value.enabled).execute(&self.pool).await.map_err(|_| PreferencesError::Unavailable)?;
-        if result.rows_affected() == 0 {
-            return Err(PreferencesError::NotFound);
-        }
-        self.saved_search_by_id(user_id, id).await
+        sqlx::query_as::<_, SavedSearchRow>("UPDATE saved_searches SET name=$3,city=$4,currency=$5,categories=$6,merchant_ids=$7,minimum_price=$8,maximum_price=$9,intended_redemption_at=$10,availability_only=$11,enabled=$12,updated_at=now() WHERE user_id=$1 AND id=$2 RETURNING id,name,city,currency,categories,merchant_ids,minimum_price,maximum_price,intended_redemption_at,availability_only,enabled,created_at,updated_at")
+            .bind(user_id)
+            .bind(id)
+            .bind(value.name)
+            .bind(value.city)
+            .bind(value.currency)
+            .bind(categories)
+            .bind(merchants)
+            .bind(value.minimum_price)
+            .bind(value.maximum_price)
+            .bind(parse_timestamp(value.intended_redemption_at.as_deref()))
+            .bind(value.availability_only)
+            .bind(value.enabled)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|error| match error {
+                sqlx::Error::RowNotFound => PreferencesError::NotFound,
+                _ => PreferencesError::Unavailable,
+            })
+            .and_then(saved_search)
     }
     async fn delete_saved_search(&self, user_id: Uuid, id: Uuid) -> PreferencesResult<()> {
         sqlx::query("DELETE FROM saved_searches WHERE user_id=$1 AND id=$2")
@@ -206,10 +258,5 @@ impl PreferencesStore for PostgresPreferencesStore {
             .await
             .map_err(|_| PreferencesError::Unavailable)?;
         Ok(())
-    }
-}
-impl PostgresPreferencesStore {
-    async fn saved_search_by_id(&self, user_id: Uuid, id: Uuid) -> PreferencesResult<SavedSearch> {
-        sqlx::query_as::<_, SavedSearchRow>("SELECT id,name,city,currency,categories,merchant_ids,minimum_price,maximum_price,intended_redemption_at,availability_only,enabled,created_at,updated_at FROM saved_searches WHERE user_id=$1 AND id=$2").bind(user_id).bind(id).fetch_one(&self.pool).await.map_err(|error| match error { sqlx::Error::RowNotFound => PreferencesError::NotFound, _ => PreferencesError::Unavailable }).and_then(saved_search)
     }
 }

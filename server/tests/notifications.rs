@@ -2,7 +2,7 @@
 use serde_json::json;
 use server::{
     adapters::postgres_notifications::PostgresNotificationStore,
-    notifications::{NotificationDraft, NotificationService},
+    notifications::{NotificationDraft, NotificationRecipient, NotificationService},
 };
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::sync::Arc;
@@ -80,43 +80,77 @@ async fn inbox_lists_and_marks_only_the_authenticated_users_notifications() {
     )));
     let first = service
         .publish(NotificationDraft {
-            user_id: user,
+            recipient: NotificationRecipient::Account(user),
             kind: "offer_match".into(),
             title: "New Offer".into(),
             body: "A saved search matched".into(),
             data: json!({"listing_id":Uuid::new_v4()}),
+            trade_id: None,
+            dedupe_key: None,
         })
         .await
         .unwrap();
     service
         .publish(NotificationDraft {
-            user_id: user,
+            recipient: NotificationRecipient::Account(user),
             kind: "trade_completed".into(),
             title: "Trade complete".into(),
             body: "Your Pass is ready".into(),
             data: json!({}),
+            trade_id: None,
+            dedupe_key: None,
         })
         .await
         .unwrap();
     service
         .publish(NotificationDraft {
-            user_id: other,
+            recipient: NotificationRecipient::Account(other),
             kind: "offer_match".into(),
             title: "Other".into(),
             body: "Private".into(),
             data: json!({}),
+            trade_id: None,
+            dedupe_key: None,
         })
         .await
         .unwrap();
-    let page = service.list(user, None, 20).await.unwrap();
+    let page = service
+        .list(NotificationRecipient::Account(user), None, 20)
+        .await
+        .unwrap();
     assert_eq!(page.items.len(), 2);
     assert_eq!(page.unread_count, 2);
-    service.mark_read(user, first.id).await.unwrap();
-    assert_eq!(service.list(user, None, 20).await.unwrap().unread_count, 1);
-    assert_eq!(service.mark_all_read(user).await.unwrap(), 1);
-    assert_eq!(service.list(user, None, 20).await.unwrap().unread_count, 0);
+    service
+        .mark_read(NotificationRecipient::Account(user), first.id)
+        .await
+        .unwrap();
+    assert_eq!(
+        service
+            .list(NotificationRecipient::Account(user), None, 20)
+            .await
+            .unwrap()
+            .unread_count,
+        1
+    );
+    assert_eq!(
+        service
+            .mark_all_read(NotificationRecipient::Account(user))
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        service
+            .list(NotificationRecipient::Account(user), None, 20)
+            .await
+            .unwrap()
+            .unread_count,
+        0
+    );
     assert!(matches!(
-        service.mark_read(user, Uuid::new_v4()).await,
+        service
+            .mark_read(NotificationRecipient::Account(user), Uuid::new_v4())
+            .await,
         Err(server::notifications::NotificationError::NotFound)
     ));
     db.finish().await;

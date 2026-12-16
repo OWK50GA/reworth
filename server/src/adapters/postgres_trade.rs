@@ -15,10 +15,20 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub struct PostgresTradeRepository {
     pool: PgPool,
+    max_guest_active_trades: i32,
 }
 impl PostgresTradeRepository {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            max_guest_active_trades: 3,
+        }
+    }
+    pub fn with_guest_active_limit(pool: PgPool, max_guest_active_trades: u32) -> Self {
+        Self {
+            pool,
+            max_guest_active_trades: i32::try_from(max_guest_active_trades).unwrap_or(i32::MAX),
+        }
     }
 }
 
@@ -128,6 +138,19 @@ async fn load(connection: &mut PgConnection, id: TradeId) -> PortResult<Purchase
         .await
         .map_err(db_error)?
         .ok_or(PortError::NotFound)
+}
+
+async fn trade_notification(
+    connection: &mut PgConnection,
+    trade_id: Uuid,
+    kind: &str,
+    title: &str,
+    body: &str,
+) -> PortResult<()> {
+    let dedupe = format!("trade:{trade_id}:{kind}");
+    sqlx::query("INSERT INTO notifications (id,user_id,guest_session_id,trade_id,dedupe_key,kind,title,body,data) SELECT $1,CASE WHEN gs.id IS NULL THEN t.buyer_id ELSE gs.linked_user_id END,CASE WHEN gs.id IS NULL OR gs.linked_user_id IS NOT NULL THEN NULL ELSE gs.id END,t.id,$2,$3,$4,$5,jsonb_build_object('trade_id',t.id) FROM trades t LEFT JOIN guest_sessions gs ON gs.id=t.buyer_id WHERE t.id=$6 AND (gs.id IS NOT NULL OR EXISTS (SELECT 1 FROM users WHERE id=t.buyer_id)) ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING")
+        .bind(Uuid::new_v4()).bind(dedupe).bind(kind).bind(title).bind(body).bind(trade_id).execute(connection).await.map_err(db_error)?;
+    Ok(())
 }
 
 async fn locked_work(
@@ -246,6 +269,16 @@ impl TradeRepository for PostgresTradeRepository {
         {
             return Err(PortError::Conflict);
         }
+        let guest_active = sqlx::query_scalar::<_, i32>(
+            "SELECT active_transaction_count FROM guest_sessions WHERE id=$1 AND revoked_at IS NULL AND (expires_at>clock_timestamp() OR active_transaction_count>0) FOR UPDATE",
+        )
+        .bind(request.buyer_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        if guest_active.is_some_and(|count| count >= self.max_guest_active_trades) {
+            return Err(PortError::Conflict);
+        }
         sqlx::query("INSERT INTO trades (id, entitlement_id, seller_id, buyer_id, status) VALUES ($1,$2,$3,$4,'reserved')")
             .bind(request.trade_id.0).bind(listing.entitlement_id).bind(listing.seller_id).bind(request.buyer_id).execute(&mut *tx).await.map_err(db_error)?;
         sqlx::query(
@@ -264,8 +297,26 @@ impl TradeRepository for PostgresTradeRepository {
         sqlx::query("INSERT INTO trade_workflows (trade_id, listing_id, payment_id, amount_shannons, phase, reservation_expires_at) VALUES ($1,$2,$3,$4::text::numeric,'creating',LEAST($5,clock_timestamp() + $6::bigint * interval '1 millisecond'))")
             .bind(request.trade_id.0).bind(listing.id).bind(Uuid::new_v4()).bind(listing.amount).bind(listing.expires_at).bind(ttl)
             .execute(&mut *tx).await.map_err(db_error)?;
+        if guest_active.is_some() {
+            let pin = sqlx::query("UPDATE guest_sessions SET active_transaction_count=active_transaction_count+1,expires_at=GREATEST(expires_at,clock_timestamp()+interval '100 years') WHERE id=$1 AND revoked_at IS NULL AND (expires_at>clock_timestamp() OR active_transaction_count>0)")
+                .bind(request.buyer_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(db_error)?;
+            if pin.rows_affected() != 1 {
+                return Err(PortError::Conflict);
+            }
+        }
         sqlx::query("INSERT INTO outbox_events (id, trade_id, kind, payload) VALUES ($1,$2,'reconcile_trade','{}')")
             .bind(Uuid::new_v4()).bind(request.trade_id.0).execute(&mut *tx).await.map_err(db_error)?;
+        trade_notification(
+            &mut tx,
+            request.trade_id.0,
+            "checkout_started",
+            "Checkout started",
+            "Your checkout is being prepared.",
+        )
+        .await?;
         let result = load(&mut tx, request.trade_id).await?.domain()?;
         tx.commit().await.map_err(db_error)?;
         Ok(result)
@@ -282,6 +333,24 @@ impl TradeRepository for PostgresTradeRepository {
             return Err(PortError::Forbidden);
         }
         row.domain()
+    }
+
+    async fn get_purchase_for_principal(
+        &self,
+        id: TradeId,
+        actor: Uuid,
+        guest: bool,
+    ) -> PortResult<PurchaseState> {
+        let is_guest: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM guest_sessions WHERE id=$1)")
+                .bind(actor)
+                .fetch_one(&self.pool)
+                .await
+                .map_err(db_error)?;
+        if is_guest != guest {
+            return Err(PortError::Forbidden);
+        }
+        self.get_purchase(id, actor).await
     }
 
     async fn cancel_purchase(&self, id: TradeId, buyer: Uuid) -> PortResult<PurchaseState> {
@@ -304,6 +373,24 @@ impl TradeRepository for PostgresTradeRepository {
         result.cancel_requested = true;
         tx.commit().await.map_err(db_error)?;
         Ok(result)
+    }
+
+    async fn cancel_purchase_for_principal(
+        &self,
+        id: TradeId,
+        buyer: Uuid,
+        guest: bool,
+    ) -> PortResult<PurchaseState> {
+        let is_guest: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM guest_sessions WHERE id=$1)")
+                .bind(buyer)
+                .fetch_one(&self.pool)
+                .await
+                .map_err(db_error)?;
+        if is_guest != guest {
+            return Err(PortError::Forbidden);
+        }
+        self.cancel_purchase(id, buyer).await
     }
 
     async fn claim(&self, lease: Duration) -> PortResult<Option<TradeWork>> {
@@ -384,9 +471,44 @@ impl TradeRepository for PostgresTradeRepository {
                 .map_err(db_error)?;
             sqlx::query("UPDATE outbox_events SET published_at = clock_timestamp() WHERE trade_id = $1 AND kind = 'reconcile_trade'")
                 .bind(row.trade_id).execute(&mut *tx).await.map_err(db_error)?;
+            sqlx::query("UPDATE guest_sessions SET active_transaction_count=active_transaction_count-1,expires_at=CASE WHEN active_transaction_count>1 THEN expires_at ELSE GREATEST(last_meaningful_activity_at+interval '7 days',LEAST(last_meaningful_activity_at+interval '90 days',last_meaningful_activity_at+interval '7 days'+LEAST(activity_score+consistency_score,83)*interval '1 day')) END WHERE id=$1 AND revoked_at IS NULL AND active_transaction_count>0")
+                .bind(row.buyer_id).execute(&mut *tx).await.map_err(db_error)?;
         }
         sqlx::query("UPDATE trade_workflows SET phase = $2, invoice_address = $3, unresolved = false, lease_token = NULL, lease_until = NULL, next_attempt_at = clock_timestamp() + $4::bigint * interval '1 millisecond' WHERE trade_id = $1")
             .bind(row.trade_id).bind(next).bind(invoice.payment_request).bind(milliseconds(retry_after)?).execute(&mut *tx).await.map_err(db_error)?;
+        if matches!(
+            invoice.status,
+            InvoiceStatus::Received | InvoiceStatus::Settled
+        ) {
+            trade_notification(
+                &mut tx,
+                row.trade_id,
+                "payment_received",
+                "Payment received",
+                "Your checkout payment was received.",
+            )
+            .await?;
+        }
+        if next == "waiting" {
+            trade_notification(
+                &mut tx,
+                row.trade_id,
+                "payment_required",
+                "Payment ready",
+                "Your checkout payment request is ready.",
+            )
+            .await?;
+        }
+        if next == "cancelled" {
+            trade_notification(
+                &mut tx,
+                row.trade_id,
+                "checkout_cancelled",
+                "Checkout cancelled",
+                "Your checkout was cancelled.",
+            )
+            .await?;
+        }
         tx.commit().await.map_err(db_error)?;
         Ok(())
     }
@@ -431,6 +553,16 @@ impl TradeRepository for PostgresTradeRepository {
             .execute(&mut *tx).await.map_err(db_error)?;
         sqlx::query("UPDATE trade_workflows SET phase = 'completed', unresolved = false, lease_token = NULL, lease_until = NULL WHERE trade_id = $1")
             .bind(row.trade_id).execute(&mut *tx).await.map_err(db_error)?;
+        trade_notification(
+            &mut tx,
+            row.trade_id,
+            "checkout_completed",
+            "Checkout complete",
+            "Your Pass is ready.",
+        )
+        .await?;
+        sqlx::query("UPDATE guest_sessions SET active_transaction_count=active_transaction_count-1,expires_at=CASE WHEN active_transaction_count>1 THEN expires_at ELSE GREATEST(last_meaningful_activity_at+interval '7 days',LEAST(last_meaningful_activity_at+interval '90 days',last_meaningful_activity_at+interval '7 days'+LEAST(activity_score+consistency_score,83)*interval '1 day')) END WHERE id=$1 AND revoked_at IS NULL AND active_transaction_count>0")
+            .bind(row.buyer_id).execute(&mut *tx).await.map_err(db_error)?;
         sqlx::query("UPDATE outbox_events SET published_at = clock_timestamp() WHERE trade_id = $1 AND kind = 'reconcile_trade'")
             .bind(row.trade_id).execute(&mut *tx).await.map_err(db_error)?;
         tx.commit().await.map_err(db_error)?;
@@ -438,11 +570,21 @@ impl TradeRepository for PostgresTradeRepository {
     }
 
     async fn retry(&self, work: &TradeWork, retry_after: Duration) -> PortResult<()> {
+        let mut tx = self.pool.begin().await.map_err(db_error)?;
         let result = sqlx::query("UPDATE trade_workflows SET unresolved = true, next_attempt_at = clock_timestamp() + $3::bigint * interval '1 millisecond', lease_token = NULL, lease_until = NULL WHERE trade_id = $1 AND lease_token = $2")
-            .bind(work.trade.reservation.trade_id.0).bind(work.lease_token).bind(milliseconds(retry_after)?).execute(&self.pool).await.map_err(db_error)?;
+            .bind(work.trade.reservation.trade_id.0).bind(work.lease_token).bind(milliseconds(retry_after)?).execute(&mut *tx).await.map_err(db_error)?;
         if result.rows_affected() != 1 {
             return Err(PortError::Conflict);
         }
+        trade_notification(
+            &mut tx,
+            work.trade.reservation.trade_id.0,
+            "checkout_unresolved",
+            "Payment needs checking",
+            "We are still checking your checkout. Please try again shortly.",
+        )
+        .await?;
+        tx.commit().await.map_err(db_error)?;
         Ok(())
     }
 }

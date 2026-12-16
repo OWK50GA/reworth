@@ -46,6 +46,7 @@ pub fn build_app(state: AppState) -> HttpResult<Router> {
             crate::handlers::marketplace::MarketplaceState {
                 auth: state.auth.clone(),
                 service: state.marketplace.clone(),
+                guests: state.guests.clone(),
             },
         ));
     let app = app.merge(crate::handlers::preferences::router(
@@ -58,6 +59,13 @@ pub fn build_app(state: AppState) -> HttpResult<Router> {
         crate::handlers::notifications::NotificationState {
             auth: state.auth.clone(),
             service: state.notifications.clone(),
+            guests: state.guests.clone(),
+        },
+    ));
+    let app = app.merge(crate::handlers::guest::router(
+        crate::handlers::guest::GuestState {
+            auth: state.auth.clone(),
+            service: state.guests.clone(),
         },
     ));
 

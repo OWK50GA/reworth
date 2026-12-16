@@ -12,6 +12,7 @@ The current HTTP surface is documented in:
 - [Startup and worker lifecycle](startup.md)
 - [Fiber adapter](fiber-adapter.md)
 - [Trade service recovery](trade-service.md)
+- [Guest checkout security](security.md)
 
 The API is coordinator-assisted. PostgreSQL ownership updates and Fiber payment
 settlement are separate systems; the recovery worker reconciles their boundary.

@@ -101,8 +101,24 @@ impl MarketplaceService {
     pub async fn trade(&self, id: TradeId, actor: Uuid) -> PortResult<PurchaseState> {
         self.trades.get(id, actor).await
     }
+    pub async fn trade_for_principal(
+        &self,
+        id: TradeId,
+        actor: Uuid,
+        guest: bool,
+    ) -> PortResult<PurchaseState> {
+        self.trades.get_for_principal(id, actor, guest).await
+    }
     pub async fn cancel(&self, id: TradeId, actor: Uuid) -> PortResult<PurchaseState> {
         self.trades.cancel(id, actor).await
+    }
+    pub async fn cancel_for_principal(
+        &self,
+        id: TradeId,
+        actor: Uuid,
+        guest: bool,
+    ) -> PortResult<PurchaseState> {
+        self.trades.cancel_for_principal(id, actor, guest).await
     }
     pub async fn redeem(&self, id: EntitlementId, owner: Uuid) -> PortResult<()> {
         self.credentials

@@ -127,7 +127,10 @@ pub fn score(
         }
     }
     if possible == 0 {
-        return Some(0);
+        // Currency and availability are guards rather than weighted signals.
+        // A valid filter-only search therefore ranks every surviving Offer at
+        // the neutral baseline.
+        return Some(100);
     }
     Some(((earned * 100) / possible) as u16)
 }
@@ -315,6 +318,25 @@ mod tests {
         assert_eq!(
             score(&maximum, &offer(), Uuid::from_u128(3), now),
             Some(100)
+        );
+    }
+    #[test]
+    fn filter_only_searches_use_a_baseline_score() {
+        let mut filter = search();
+        filter.city = None;
+        filter.categories.clear();
+        filter.merchant_ids.clear();
+        filter.minimum_price = None;
+        filter.maximum_price = None;
+        let now = Utc::now();
+        assert_eq!(score(&filter, &offer(), Uuid::from_u128(3), now), Some(100));
+        assert_eq!(
+            discovery(&filter, vec![offer()], Uuid::from_u128(3), now, 10).len(),
+            1
+        );
+        assert_eq!(
+            alerts(&filter, vec![offer()], Uuid::from_u128(3), now, 10).len(),
+            1
         );
     }
     #[test]

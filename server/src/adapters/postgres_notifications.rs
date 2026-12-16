@@ -20,6 +20,7 @@ struct Row {
     body: String,
     data: serde_json::Value,
     read_at: Option<DateTime<Utc>>,
+    saved_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
 }
 fn domain(row: Row) -> Notification {
@@ -30,18 +31,44 @@ fn domain(row: Row) -> Notification {
         body: row.body,
         data: row.data,
         read_at: row.read_at.map(|v| v.to_rfc3339()),
+        saved: row.saved_at.is_some(),
         created_at: row.created_at.to_rfc3339(),
     }
 }
-const COLUMNS: &str = "id,kind,title,body,data,read_at,created_at";
+const COLUMNS: &str = "id,kind,title,body,data,read_at,saved_at,created_at";
 
 #[async_trait]
 impl NotificationStore for PostgresNotificationStore {
     async fn create(&self, draft: NotificationDraft) -> NotificationResult<Notification> {
         let id = Uuid::new_v4();
-        sqlx::query("INSERT INTO notifications (id,user_id,kind,title,body,data) VALUES ($1,$2,$3,$4,$5,$6)")
-            .bind(id).bind(draft.user_id).bind(draft.kind).bind(draft.title).bind(draft.body).bind(draft.data)
-            .execute(&self.pool).await.map_err(|_| NotificationError::Unavailable)?;
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|_| NotificationError::Unavailable)?;
+        let (user_id, guest_session_id) = match draft.recipient {
+            NotificationRecipient::Account(id) => (Some(id), None),
+            NotificationRecipient::Guest(id) => {
+                let linked_user_id: Option<Uuid> = sqlx::query_scalar(
+                    "SELECT linked_user_id FROM guest_sessions WHERE id=$1 FOR UPDATE",
+                )
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|_| NotificationError::Unavailable)?
+                .flatten();
+                match linked_user_id {
+                    Some(user_id) => (Some(user_id), None),
+                    None => (None, Some(id)),
+                }
+            }
+        };
+        sqlx::query("INSERT INTO notifications (id,user_id,guest_session_id,trade_id,dedupe_key,kind,title,body,data) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING")
+            .bind(id).bind(user_id).bind(guest_session_id).bind(draft.trade_id).bind(draft.dedupe_key).bind(draft.kind).bind(draft.title).bind(draft.body).bind(draft.data)
+            .execute(&mut *tx).await.map_err(|_| NotificationError::Unavailable)?;
+        tx.commit()
+            .await
+            .map_err(|_| NotificationError::Unavailable)?;
         sqlx::query_as::<_, Row>(&format!("SELECT {COLUMNS} FROM notifications WHERE id=$1"))
             .bind(id)
             .fetch_one(&self.pool)
@@ -51,12 +78,29 @@ impl NotificationStore for PostgresNotificationStore {
     }
     async fn list(
         &self,
-        user_id: Uuid,
+        recipient: NotificationRecipient,
         after: Option<Uuid>,
         limit: u16,
     ) -> NotificationResult<NotificationPage> {
-        let mut rows = sqlx::query_as::<_, Row>(&format!("SELECT {COLUMNS} FROM notifications WHERE user_id=$1 AND ($2::uuid IS NULL OR id<$2) ORDER BY id DESC LIMIT $3"))
-            .bind(user_id).bind(after).bind(i64::from(limit)+1).fetch_all(&self.pool).await.map_err(|_| NotificationError::Unavailable)?;
+        let (column, recipient_id) = match recipient {
+            NotificationRecipient::Account(id) => ("user_id", id),
+            NotificationRecipient::Guest(id) => ("guest_session_id", id),
+        };
+        let guest_filter = if matches!(recipient, NotificationRecipient::Guest(_)) {
+            " AND kind IN ('payment_required','payment_received','checkout_completed','checkout_cancelled','checkout_unresolved')"
+        } else {
+            ""
+        };
+        let query = format!(
+            "SELECT {COLUMNS} FROM notifications WHERE {column}=$1 AND ($2::uuid IS NULL OR id<$2){guest_filter} ORDER BY id DESC LIMIT $3"
+        );
+        let mut rows = sqlx::query_as::<_, Row>(&query)
+            .bind(recipient_id)
+            .bind(after)
+            .bind(i64::from(limit) + 1)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|_| NotificationError::Unavailable)?;
         let more = rows.len() > usize::from(limit);
         if more {
             rows.truncate(usize::from(limit));
@@ -66,34 +110,143 @@ impl NotificationStore for PostgresNotificationStore {
         } else {
             None
         };
-        let unread_count: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM notifications WHERE user_id=$1 AND read_at IS NULL",
-        )
-        .bind(user_id)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|_| NotificationError::Unavailable)?;
+        let count_query = format!(
+            "SELECT count(*) FROM notifications WHERE {column}=$1 AND read_at IS NULL{guest_filter}"
+        );
+        let unread_count: i64 = sqlx::query_scalar(&count_query)
+            .bind(recipient_id)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|_| NotificationError::Unavailable)?;
         Ok(NotificationPage {
             items: rows.into_iter().map(domain).collect(),
             next_cursor,
             unread_count: unread_count.try_into().unwrap_or(0),
         })
     }
-    async fn mark_read(&self, user_id: Uuid, id: Uuid) -> NotificationResult<Notification> {
-        sqlx::query("UPDATE notifications SET read_at=COALESCE(read_at,clock_timestamp()) WHERE id=$1 AND user_id=$2").bind(id).bind(user_id).execute(&self.pool).await.map_err(|_| NotificationError::Unavailable)?;
+    async fn mark_read(
+        &self,
+        recipient: NotificationRecipient,
+        id: Uuid,
+    ) -> NotificationResult<Notification> {
+        let (column, recipient_id) = match recipient {
+            NotificationRecipient::Account(id) => ("user_id", id),
+            NotificationRecipient::Guest(id) => ("guest_session_id", id),
+        };
+        sqlx::query(&format!("UPDATE notifications SET read_at=COALESCE(read_at,clock_timestamp()) WHERE id=$1 AND {column}=$2")).bind(id).bind(recipient_id).execute(&self.pool).await.map_err(|_| NotificationError::Unavailable)?;
         sqlx::query_as::<_, Row>(&format!(
-            "SELECT {COLUMNS} FROM notifications WHERE id=$1 AND user_id=$2"
+            "SELECT {COLUMNS} FROM notifications WHERE id=$1 AND {column}=$2"
         ))
         .bind(id)
-        .bind(user_id)
+        .bind(recipient_id)
         .fetch_optional(&self.pool)
         .await
         .map_err(|_| NotificationError::Unavailable)?
         .map(domain)
         .ok_or(NotificationError::NotFound)
     }
-    async fn mark_all_read(&self, user_id: Uuid) -> NotificationResult<u64> {
-        let result = sqlx::query("UPDATE notifications SET read_at=clock_timestamp() WHERE user_id=$1 AND read_at IS NULL").bind(user_id).execute(&self.pool).await.map_err(|_| NotificationError::Unavailable)?;
+    async fn mark_all_read(&self, recipient: NotificationRecipient) -> NotificationResult<u64> {
+        let (column, recipient_id) = match recipient {
+            NotificationRecipient::Account(id) => ("user_id", id),
+            NotificationRecipient::Guest(id) => ("guest_session_id", id),
+        };
+        let guest_filter = if matches!(recipient, NotificationRecipient::Guest(_)) {
+            " AND kind IN ('payment_required','payment_received','checkout_completed','checkout_cancelled','checkout_unresolved')"
+        } else {
+            ""
+        };
+        let result = sqlx::query(&format!("UPDATE notifications SET read_at=clock_timestamp() WHERE {column}=$1 AND read_at IS NULL{guest_filter}")).bind(recipient_id).execute(&self.pool).await.map_err(|_| NotificationError::Unavailable)?;
         Ok(result.rows_affected())
+    }
+    async fn sync_saved(
+        &self,
+        recipient: NotificationRecipient,
+        ids: Vec<Uuid>,
+    ) -> NotificationResult<NotificationSync> {
+        let mut unique_ids = Vec::with_capacity(ids.len());
+        for id in ids {
+            if !unique_ids.contains(&id) {
+                unique_ids.push(id);
+            }
+        }
+        let (column, recipient_id) = match recipient {
+            NotificationRecipient::Account(id) => ("user_id", id),
+            NotificationRecipient::Guest(id) => ("guest_session_id", id),
+        };
+        let guest_filter = if matches!(recipient, NotificationRecipient::Guest(_)) {
+            " AND kind IN ('payment_required','payment_received','checkout_completed','checkout_cancelled','checkout_unresolved')"
+        } else {
+            ""
+        };
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|_| NotificationError::Unavailable)?;
+        let mut accepted = Vec::new();
+        for id in &unique_ids {
+            let result = sqlx::query(&format!(
+                "UPDATE notifications SET saved_at=COALESCE(saved_at,clock_timestamp()) WHERE id=$1 AND {column}=$2{guest_filter}"
+            ))
+            .bind(id)
+            .bind(recipient_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| NotificationError::Unavailable)?;
+            if result.rows_affected() == 1 {
+                accepted.push(*id);
+            }
+        }
+        let rows = if accepted.is_empty() {
+            Vec::new()
+        } else {
+            sqlx::query_as::<_, Row>(&format!(
+                "SELECT {COLUMNS} FROM notifications WHERE {column}=$1 AND id = ANY($2){guest_filter} ORDER BY id DESC"
+            ))
+            .bind(recipient_id)
+            .bind(&accepted)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|_| NotificationError::Unavailable)?
+        };
+        tx.commit()
+            .await
+            .map_err(|_| NotificationError::Unavailable)?;
+        let accepted_ids: std::collections::HashSet<_> = accepted.into_iter().collect();
+        Ok(NotificationSync {
+            saved: rows.into_iter().map(domain).collect(),
+            rejected_ids: unique_ids
+                .into_iter()
+                .filter(|id| !accepted_ids.contains(id))
+                .collect(),
+        })
+    }
+    async fn unsave(
+        &self,
+        recipient: NotificationRecipient,
+        id: Uuid,
+    ) -> NotificationResult<Notification> {
+        let (column, recipient_id) = match recipient {
+            NotificationRecipient::Account(id) => ("user_id", id),
+            NotificationRecipient::Guest(id) => ("guest_session_id", id),
+        };
+        sqlx::query(&format!(
+            "UPDATE notifications SET saved_at=NULL WHERE id=$1 AND {column}=$2"
+        ))
+        .bind(id)
+        .bind(recipient_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|_| NotificationError::Unavailable)?;
+        sqlx::query_as::<_, Row>(&format!(
+            "SELECT {COLUMNS} FROM notifications WHERE id=$1 AND {column}=$2"
+        ))
+        .bind(id)
+        .bind(recipient_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|_| NotificationError::Unavailable)?
+        .map(domain)
+        .ok_or(NotificationError::NotFound)
     }
 }

@@ -1,9 +1,12 @@
 use crate::{
     auth::AuthService,
     domain::{EntitlementId, EntitlementStatus, TradeId},
+    guest::GuestActivity,
+    guest::GuestSessionService,
     handlers::auth::AuthenticatedUser,
     marketplace::*,
     ports::PortError,
+    principal::BuyerPrincipal,
     trade::*,
 };
 use axum::{
@@ -25,10 +28,16 @@ use uuid::Uuid;
 pub struct MarketplaceState {
     pub auth: Arc<AuthService>,
     pub service: Arc<MarketplaceService>,
+    pub guests: Arc<GuestSessionService>,
 }
 impl FromRef<MarketplaceState> for Arc<AuthService> {
     fn from_ref(state: &MarketplaceState) -> Self {
         state.auth.clone()
+    }
+}
+impl FromRef<MarketplaceState> for Arc<GuestSessionService> {
+    fn from_ref(state: &MarketplaceState) -> Self {
+        state.guests.clone()
     }
 }
 
@@ -268,13 +277,13 @@ pub fn router<S>(state: MarketplaceState) -> Router<S> {
         .with_state(state)
 }
 
-#[utoipa::path(get,path="/v1/me/entitlements",params(("limit"=Option<u16>,Query,description="1–100, default 20"),("after"=Option<Uuid>,Query)),responses((status=200,body=EntitlementsPage),(status=400,body=ApiErrorBody),(status=401,description="Authentication required")),security(("bearerAuth"=[])),tag="Marketplace")]
+#[utoipa::path(get,path="/v1/me/entitlements",params(("limit"=Option<u16>,Query,description="1–100, default 20"),("after"=Option<Uuid>,Query),("X-Guest-Session"=Option<String>,Header,description="Pseudonymous buyer session; mutually exclusive with Bearer")),responses((status=200,body=EntitlementsPage),(status=400,body=ApiErrorBody),(status=401,description="Account or guest session required")),security(("bearerAuth"=[])),tag="Marketplace")]
 pub async fn my_entitlements(
-    AuthenticatedUser(user): AuthenticatedUser,
+    buyer: BuyerPrincipal,
     State(state): State<MarketplaceState>,
     query: Result<Query<Pagination>, QueryRejection>,
 ) -> Result<Response, ApiError> {
-    let result = state.service.entitlements(user.id, page(query)?).await?;
+    let result = state.service.entitlements(buyer.id(), page(query)?).await?;
     Ok(response(
         StatusCode::OK,
         EntitlementsPage {
@@ -283,18 +292,19 @@ pub async fn my_entitlements(
         },
     ))
 }
-#[utoipa::path(get,path="/v1/entitlements/{id}",params(("id"=Uuid,Path)),responses((status=200,body=EntitlementResponse),(status=404,body=ApiErrorBody),(status=401,description="Authentication required")),security(("bearerAuth"=[])),tag="Marketplace")]
+#[utoipa::path(get,path="/v1/entitlements/{id}",params(("id"=Uuid,Path),("X-Guest-Session"=Option<String>,Header,description="Pseudonymous buyer session; mutually exclusive with Bearer")),responses((status=200,body=EntitlementResponse),(status=404,body=ApiErrorBody),(status=401,description="Account or guest session required")),security(("bearerAuth"=[])),tag="Marketplace")]
 pub async fn entitlement(
-    AuthenticatedUser(user): AuthenticatedUser,
+    buyer: BuyerPrincipal,
     State(state): State<MarketplaceState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, ApiError> {
+    let owner = buyer.id();
     Ok(response(
         StatusCode::OK,
         EntitlementResponse::from(
             state
                 .service
-                .entitlement(EntitlementId(path(id)?), user.id)
+                .entitlement(EntitlementId(path(id)?), owner)
                 .await?,
         ),
     ))
@@ -357,9 +367,9 @@ pub async fn create_listing(
     );
     Ok(result)
 }
-#[utoipa::path(post,path="/v1/trades",params(("Idempotency-Key"=Uuid,Header,description="Stable UUID reused for retries; becomes the trade ID")),request_body=CreateTrade,responses((status=202,description="Checkout queued; poll Location",body=TradeResponse),(status=200,description="Terminal retry result",body=TradeResponse),(status=400,body=ApiErrorBody),(status=401,description="Authentication required"),(status=403,body=ApiErrorBody),(status=409,body=ApiErrorBody),(status=422,body=ApiErrorBody),(status=503,body=ApiErrorBody)),security(("bearerAuth"=[])),tag="Marketplace")]
+#[utoipa::path(post,path="/v1/trades",params(("Idempotency-Key"=Uuid,Header,description="Stable UUID reused for retries; becomes the trade ID"),("X-Guest-Session"=Option<String>,Header,description="Pseudonymous buyer session; mutually exclusive with Bearer")),request_body=CreateTrade,responses((status=202,description="Checkout queued; poll Location",body=TradeResponse),(status=200,description="Terminal retry result",body=TradeResponse),(status=400,body=ApiErrorBody),(status=401,description="Account or guest session required"),(status=403,body=ApiErrorBody),(status=409,body=ApiErrorBody),(status=422,body=ApiErrorBody),(status=503,body=ApiErrorBody)),security(("bearerAuth"=[])),tag="Marketplace")]
 pub async fn create_trade(
-    AuthenticatedUser(user): AuthenticatedUser,
+    buyer: BuyerPrincipal,
     State(state): State<MarketplaceState>,
     headers: HeaderMap,
     input: Result<Json<CreateTrade>, JsonRejection>,
@@ -371,7 +381,7 @@ pub async fn create_trade(
         .purchase(Purchase {
             trade_id: TradeId(id),
             listing_id: input.listing_id,
-            buyer_id: user.id,
+            buyer_id: buyer.id(),
             expected_amount_shannons: amount(&input.expected_amount_shannons)?,
         })
         .await?;
@@ -383,57 +393,95 @@ pub async fn create_trade(
     } else {
         StatusCode::ACCEPTED
     };
-    let mut result = response(status, trade_response(result, user.id));
+    let mut result = response(status, trade_response(result, buyer.id()));
+    if buyer.is_guest() {
+        let _ = state
+            .guests
+            .record_trade_activity(buyer.id(), id, GuestActivity::CheckoutStarted)
+            .await;
+    }
     result.headers_mut().insert(
         header::LOCATION,
         format!("/v1/trades/{id}").parse().unwrap(),
     );
     Ok(result)
 }
-#[utoipa::path(get,path="/v1/trades/{id}",params(("id"=Uuid,Path)),responses((status=200,body=TradeResponse),(status=401,description="Authentication required"),(status=403,body=ApiErrorBody),(status=404,body=ApiErrorBody)),security(("bearerAuth"=[])),tag="Marketplace")]
+#[utoipa::path(get,path="/v1/trades/{id}",params(("id"=Uuid,Path),("X-Guest-Session"=Option<String>,Header,description="Pseudonymous buyer session; mutually exclusive with Bearer")),responses((status=200,body=TradeResponse),(status=401,description="Account or guest session required"),(status=403,body=ApiErrorBody),(status=404,body=ApiErrorBody)),security(("bearerAuth"=[])),tag="Marketplace")]
 pub async fn trade(
-    AuthenticatedUser(user): AuthenticatedUser,
+    buyer: BuyerPrincipal,
     State(state): State<MarketplaceState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, ApiError> {
-    Ok(response(
-        StatusCode::OK,
-        trade_response(
-            state.service.trade(TradeId(path(id)?), user.id).await?,
-            user.id,
-        ),
-    ))
+    let trade_id = TradeId(path(id)?);
+    let result = state
+        .service
+        .trade_for_principal(trade_id, buyer.id(), buyer.is_guest())
+        .await;
+    match result {
+        Ok(value) => {
+            if buyer.is_guest() {
+                let _ = state
+                    .guests
+                    .record_activity(buyer.id(), GuestActivity::TradePolled)
+                    .await;
+            }
+            Ok(response(StatusCode::OK, trade_response(value, buyer.id())))
+        }
+        Err(PortError::Forbidden) if buyer.is_guest() => {
+            Err(ApiError(StatusCode::NOT_FOUND, "resource not found"))
+        }
+        Err(error) => Err(error.into()),
+    }
 }
-#[utoipa::path(post,path="/v1/trades/{id}/cancel",params(("id"=Uuid,Path)),responses((status=202,description="Cancellation requested, not yet confirmed",body=TradeResponse),(status=200,description="Already cancelled",body=TradeResponse),(status=401,description="Authentication required"),(status=403,body=ApiErrorBody),(status=409,body=ApiErrorBody)),security(("bearerAuth"=[])),tag="Marketplace")]
+#[utoipa::path(post,path="/v1/trades/{id}/cancel",params(("id"=Uuid,Path),("X-Guest-Session"=Option<String>,Header,description="Pseudonymous buyer session; mutually exclusive with Bearer")),responses((status=202,description="Cancellation requested, not yet confirmed",body=TradeResponse),(status=200,description="Already cancelled",body=TradeResponse),(status=401,description="Account or guest session required"),(status=403,body=ApiErrorBody),(status=409,body=ApiErrorBody)),security(("bearerAuth"=[])),tag="Marketplace")]
 pub async fn cancel_trade(
-    AuthenticatedUser(user): AuthenticatedUser,
+    buyer: BuyerPrincipal,
     State(state): State<MarketplaceState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, ApiError> {
-    let result = state.service.cancel(TradeId(path(id)?), user.id).await?;
+    let trade_id = TradeId(path(id)?);
+    let result = state
+        .service
+        .cancel_for_principal(trade_id, buyer.id(), buyer.is_guest())
+        .await;
+    let result = match result {
+        Ok(value) => value,
+        Err(PortError::Forbidden) if buyer.is_guest() => {
+            return Err(ApiError(StatusCode::NOT_FOUND, "resource not found"));
+        }
+        Err(error) => return Err(error.into()),
+    };
     let status = if result.phase == PurchasePhase::Cancelled {
         StatusCode::OK
     } else {
         StatusCode::ACCEPTED
     };
-    Ok(response(status, trade_response(result, user.id)))
+    if buyer.is_guest() {
+        let _ = state
+            .guests
+            .record_activity(buyer.id(), GuestActivity::TradeCancelled)
+            .await;
+    }
+    Ok(response(status, trade_response(result, buyer.id())))
 }
 
 #[utoipa::path(
     post,
     path = "/v1/entitlements/{id}/redeem",
     params(("id" = Uuid, Path)),
-    responses((status = 200, description = "Entitlement redeemed", body = EntitlementResponse), (status = 401, description = "Authentication required"), (status = 403, body = ApiErrorBody), (status = 404, body = ApiErrorBody), (status = 409, body = ApiErrorBody)),
+    params(("X-Guest-Session"=Option<String>,Header,description="Pseudonymous buyer session; mutually exclusive with Bearer")),
+    responses((status = 200, description = "Entitlement redeemed", body = EntitlementResponse), (status = 401, description = "Account or guest session required"), (status = 403, body = ApiErrorBody), (status = 404, body = ApiErrorBody), (status = 409, body = ApiErrorBody)),
     security(("bearerAuth"=[])), tag = "Marketplace"
 )]
 pub async fn redeem(
-    AuthenticatedUser(user): AuthenticatedUser,
+    buyer: BuyerPrincipal,
     State(state): State<MarketplaceState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, ApiError> {
     let id = EntitlementId(path(id)?);
-    state.service.redeem(id, user.id).await?;
-    let entitlement = state.service.entitlement(id, user.id).await?;
+    let owner = buyer.id();
+    state.service.redeem(id, owner).await?;
+    let entitlement = state.service.entitlement(id, owner).await?;
     Ok(response(
         StatusCode::OK,
         EntitlementResponse::from(entitlement),

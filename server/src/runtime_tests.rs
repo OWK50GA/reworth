@@ -82,6 +82,7 @@ fn settings() -> RuntimeSettings {
         lease: Duration::from_secs(60),
         shutdown_timeout: Duration::from_secs(60),
         concurrency: 4,
+        guest_max_active_trades: 3,
     }
 }
 #[test]

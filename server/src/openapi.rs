@@ -53,7 +53,12 @@ impl Modify for SecurityAddon {
         crate::handlers::preferences::delete_saved_search
         ,crate::handlers::notifications::list,
         crate::handlers::notifications::mark_read,
-        crate::handlers::notifications::mark_all_read
+        crate::handlers::notifications::mark_all_read,
+        crate::handlers::notifications::sync_saved,
+        crate::handlers::notifications::unsave
+        ,crate::handlers::guest::create,
+        crate::handlers::guest::link,
+        crate::handlers::guest::revoke
     ),
     components(
         schemas(crate::handlers::auth::Credentials, crate::auth::Session, crate::auth::User,
@@ -70,13 +75,16 @@ impl Modify for SecurityAddon {
             crate::preferences::SavedSearch, crate::preferences::SavedSearchInput)
             ,schemas(crate::offer::OfferMetadata)
             ,schemas(crate::notifications::Notification, crate::notifications::NotificationPage,
-            crate::handlers::notifications::MarkAllResponse)
+            crate::notifications::NotificationSync, crate::handlers::notifications::MarkAllResponse,
+            crate::handlers::notifications::SavedNotificationRequest)
+            ,schemas(crate::handlers::guest::GuestSessionResponse, crate::handlers::guest::GuestLinkResponse)
     ),
     tags(
         (name = "Accounts", description = "Account registration and authentication"),
         (name = "Marketplace", description = "Listings, ownership-scoped entitlements and asynchronous checkout")
         ,(name = "Preferences", description = "Onboarding and availability preferences")
         ,(name = "Notifications", description = "Authenticated in-app notification inbox")
+        ,(name = "Guests", description = "Pseudonymous guest-session bootstrap")
     )
 )]
 pub struct ApiDoc;

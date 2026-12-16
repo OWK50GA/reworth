@@ -76,6 +76,7 @@ pub struct RuntimeSettings {
     pub lease: Duration,
     pub shutdown_timeout: Duration,
     pub concurrency: u8,
+    pub guest_max_active_trades: u32,
 }
 impl RuntimeSettings {
     pub fn from_config(config: &Config) -> HttpResult<Self> {
@@ -93,6 +94,7 @@ impl RuntimeSettings {
             lease: Duration::from_secs(config.worker_lease_seconds),
             shutdown_timeout: Duration::from_secs(config.worker_shutdown_timeout_seconds),
             concurrency: config.worker_concurrency,
+            guest_max_active_trades: config.guest_max_active_trades,
         };
         settings.validate()?;
         Ok(settings)
@@ -163,7 +165,10 @@ impl TradeRuntime {
         rail.verify_persisted_bindings().await.map_err(|_|AppError::Config("could not verify persisted Fiber payment bindings; check database access, settlement key and RPC endpoint (do not replace the key)".into()))?;
         let service = Arc::new(
             TradeService::new(
-                Arc::new(PostgresTradeRepository::new(pool)),
+                Arc::new(PostgresTradeRepository::with_guest_active_limit(
+                    pool,
+                    settings.guest_max_active_trades,
+                )),
                 Arc::new(rail),
                 settings.reservation_ttl,
                 settings.retry_after,
