@@ -12,6 +12,7 @@ existing trade service/worker. PostgreSQL read queries implement the separate
 | GET | `/v1/listings/{id}` | Public, available listing only |
 | GET | `/v1/listings/{id}/metadata` | Public, latest or requested metadata version |
 | POST | `/v1/listings` | Authenticated owner |
+| POST | `/v1/merchant/offers` | Authenticated seller; creates a unit-based Pass and Offer |
 | POST | `/v1/trades` | Authenticated buyer |
 | GET | `/v1/trades/{id}` | Buyer or seller |
 | POST | `/v1/trades/{id}/cancel` | Buyer only |

@@ -71,6 +71,18 @@ pub struct PublicOffer {
     pub metadata: Option<OfferMetadata>,
 }
 
+pub struct MerchantOfferDraft {
+    pub listing: Listing,
+    pub unit: String,
+    pub remaining_units: u64,
+    pub metadata: OfferMetadata,
+}
+
+#[async_trait]
+pub trait MerchantOfferStore: Send + Sync {
+    async fn create(&self, draft: MerchantOfferDraft) -> PortResult<Listing>;
+}
+
 #[async_trait]
 pub trait MarketplaceRead: Send + Sync {
     async fn entitlements(
@@ -95,6 +107,7 @@ pub struct MarketplaceService {
     credentials: Option<Arc<dyn CredentialStore>>,
     metadata: Option<Arc<dyn OfferMetadataStore>>,
     media: Option<Arc<dyn OfferMediaStore>>,
+    merchant_offers: Option<Arc<dyn MerchantOfferStore>>,
 }
 impl MarketplaceService {
     pub fn new(reads: Arc<dyn MarketplaceRead>, trades: Arc<TradeService>) -> Self {
@@ -104,6 +117,7 @@ impl MarketplaceService {
             credentials: None,
             metadata: None,
             media: None,
+            merchant_offers: None,
         }
     }
     pub fn with_credentials(
@@ -117,6 +131,7 @@ impl MarketplaceService {
             credentials: Some(credentials),
             metadata: None,
             media: None,
+            merchant_offers: None,
         }
     }
     pub fn with_credentials_and_metadata(
@@ -131,10 +146,15 @@ impl MarketplaceService {
             credentials: Some(credentials),
             metadata: Some(metadata),
             media: None,
+            merchant_offers: None,
         }
     }
     pub fn with_media(mut self, media: Arc<dyn OfferMediaStore>) -> Self {
         self.media = Some(media);
+        self
+    }
+    pub fn with_merchant_offer_store(mut self, store: Arc<dyn MerchantOfferStore>) -> Self {
+        self.merchant_offers = Some(store);
         self
     }
     pub async fn entitlements(
@@ -260,6 +280,13 @@ impl MarketplaceService {
     }
     pub async fn publish(&self, listing: Listing) -> PortResult<Listing> {
         self.trades.publish(listing).await
+    }
+    pub async fn create_merchant_offer(&self, draft: MerchantOfferDraft) -> PortResult<Listing> {
+        self.merchant_offers
+            .as_ref()
+            .ok_or(PortError::Unavailable)?
+            .create(draft)
+            .await
     }
     pub async fn purchase(&self, purchase: Purchase) -> PortResult<PurchaseState> {
         self.trades.purchase(purchase).await

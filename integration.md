@@ -379,6 +379,49 @@ parameters with the same key conflict. There is no public entitlement
 provisioning endpoint, so test inventory must be provisioned by a controlled
 backend setup.
 
+### Merchant demo publishing
+
+The mobile seller flow can create a unit-based Pass and its first Offer in one
+authenticated request. This is an MVP publishing shortcut; it does not register
+a merchant organization or verify the merchant with an external provider.
+
+```http
+POST /v1/merchant/offers
+Authorization: Bearer <seller token>
+Idempotency-Key: <new nonzero UUID>
+Content-Type: application/json
+```
+
+```json
+{
+  "title": "Seven gym sessions",
+  "description": "Seven remaining sessions at Form Studio.",
+  "categories": ["fitness"],
+  "merchant": {
+    "name": "Form Studio",
+    "location": "Lekki Phase 1, Lagos"
+  },
+  "city": "Lagos",
+  "currency": "NGN",
+  "unit": "sessions",
+  "remaining": 7,
+  "amount_shannons": "1000000",
+  "expires_at": "2027-01-28T00:00:00Z",
+  "redemption": "Present your Reworth Pass at reception.",
+  "restrictions": "Valid at the Lekki studio only.",
+  "redemption_start_at": null,
+  "redemption_end_at": null
+}
+```
+
+The server creates the entitlement, initial credential, listing, and metadata
+version atomically. The response is the normal public listing response with a
+share URL. Reuse the same `Idempotency-Key` and body after a timeout; a changed
+listing amount, seller, or expiry conflicts. Merchant display data is stored as
+Offer JSONB and is unverified (`verified` is always false for this endpoint).
+Media upload is separate; the mobile client should omit media here until a
+controlled upload has produced an object key.
+
 ## Checkout and payment progress
 
 Pseudonymous checkout is supported through a guest session. Create one before

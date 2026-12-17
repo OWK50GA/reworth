@@ -795,6 +795,7 @@ fn openapi_documents_public_browse_and_protected_commands() {
         "/v1/entitlements/{id}/redeem",
         "/v1/listings",
         "/v1/listings/{id}",
+        "/v1/merchant/offers",
         "/v1/trades",
         "/v1/trades/{id}",
         "/v1/trades/{id}/cancel",
@@ -807,6 +808,8 @@ fn openapi_documents_public_browse_and_protected_commands() {
             .is_none()
     );
     assert!(api["paths"]["/v1/trades"]["post"]["security"].is_array());
+    assert!(api["paths"]["/v1/merchant/offers"]["post"]["security"].is_array());
+    assert!(api["components"]["schemas"]["CreateMerchantOffer"].is_object());
     assert_eq!(
         api["components"]["schemas"]["ListingResponse"]["properties"]["amount_shannons"]["type"],
         "string"
