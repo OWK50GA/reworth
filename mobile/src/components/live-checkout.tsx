@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Text, View } from "react-native";
+import { AppState, Platform, Text, View } from "react-native";
 import * as Crypto from "expo-crypto";
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { apiOrigin, ApiError, formatShannons, isOfferId, type CreateTradeInput, type Trade } from "../data/api";
-import { findTradeRecovery, listTradeRecoveries, readTradeRecovery, removeTradeRecovery, saveTradeRecovery } from "../data/trade-recovery";
-import type { TradeRecovery } from "../data/trade-recovery";
+import { findGuestTradeRecovery, findTradeRecovery, listTradeRecoveries, readTradeRecovery, removeGuestTradeRecovery, removeTradeRecovery, saveGuestTradeRecovery, saveTradeRecovery } from "../data/trade-recovery";
+import type { GuestTradeRecovery, TradeRecovery } from "../data/trade-recovery";
 import { accountKey, useCancelTrade, useCreateTrade, useTrade } from "../hooks/use-account";
 import { useOffer } from "../hooks/use-offers";
+import { useCreateGuestTrade } from "../hooks/use-guest";
+import { useGuestSessionStore } from "../state/guest-session";
 import { useNow } from "../hooks/use-marketplace";
 import { queryClient } from "../query-client";
 import { useSessionStore } from "../state/session";
@@ -18,6 +20,10 @@ function signIn(router: ReturnType<typeof useRouter>) { router.push("/sign-in");
 function belongsToTrade(trade: Trade, record: TradeRecovery, buyerId: string) {
   return trade.id === record.tradeId && trade.listing_id === record.listingId &&
     trade.amount_shannons === record.amountShannons && trade.buyer_id === buyerId;
+}
+function belongsToGuestTrade(trade: Trade, record: GuestTradeRecovery) {
+  return trade.id === record.tradeId && trade.listing_id === record.listingId &&
+    trade.amount_shannons === record.amountShannons && trade.buyer_id === record.guestSessionId;
 }
 
 export function LiveCheckout() {
@@ -60,7 +66,7 @@ export function LiveCheckout() {
   const expired = Boolean(offer && Date.parse(offer.expires_at) <= now);
 
   async function startCheckout() {
-    if (!session || !offer || !listingId || lock.current) return;
+    if (!session || !offer || offer.status !== "available" || !listingId || lock.current) return;
     lock.current = true;
     setSubmitting(true);
     setError("");
@@ -117,6 +123,7 @@ export function LiveCheckout() {
                 : !offer ? <StatePanel title="Offer unavailable" message="This Offer could not be found." />
                   : offer.seller_id === session.user.id ? <StatePanel title="This is your Offer" message="You can’t buy an Offer from your own account." />
                     : expired ? <StatePanel title="Offer expired" message="This Offer is no longer available." action="Refresh Offer" onAction={() => void offerQuery.refetch()} />
+                      : !record && offer.status !== "available" ? <StatePanel title="Offer unavailable" message={`This Offer is ${offer.status.replace(/_/g, " ")} and can’t be purchased.`} action="Refresh Offer" onAction={() => void offerQuery.refetch()} />
                       : record ? <View style={ui.panel}>
                         <Text style={ui.heading}>Checkout already started</Text>
                         <Text style={ui.body}>{formatShannons(record.amountShannons)}</Text>
@@ -133,6 +140,136 @@ export function LiveCheckout() {
                           <Text style={ui.body}>Confirming starts a reservation. If the invoice is ready, the app will show the Fiber payment request. Payment must be completed through your funded payer.</Text>
                           <ErrorText text={error} />
                           <Button label={create.isPending || submitting ? "Starting checkout…" : "Confirm checkout"} disabled={create.isPending || submitting} onPress={() => void startCheckout()} />
+                        </>
+                      )}
+    </Page>
+  );
+}
+
+export function LiveCheckoutEntry() {
+  const status = useSessionStore((state) => state.status);
+  const session = useSessionStore((state) => state.session);
+  const guestStatus = useGuestSessionStore((state) => state.status);
+  if (status === "restoring" || guestStatus === "restoring") {
+    return <Page title="Checkout" back showNotifications={false}><StatePanel title="Checking saved checkout" message="One moment." /></Page>;
+  }
+  return session ? <LiveCheckout /> : <LiveGuestCheckout />;
+}
+
+function LiveGuestCheckout() {
+  const { id } = useLocalSearchParams<{ id?: string | string[] }>();
+  const listingId = typeof id === "string" ? id : undefined;
+  const { ui } = useTheme();
+  const router = useRouter();
+  const guestState = useGuestSessionStore((state) => state.status);
+  const guest = useGuestSessionStore((state) => state.session);
+  const createSession = useGuestSessionStore((state) => state.create);
+  const now = useNow();
+  const offerQuery = useOffer(listingId);
+  const create = useCreateGuestTrade();
+  const [record, setRecord] = useState<GuestTradeRecovery | null>(null);
+  const [ready, setReady] = useState(false);
+  const [storageError, setStorageError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const lock = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!guest || !listingId || !isOfferId(listingId)) {
+      void Promise.resolve().then(() => { if (active) { setRecord(null); setReady(true); } });
+      return () => { active = false; };
+    }
+    findGuestTradeRecovery(apiOrigin, guest.session_id, listingId).then((saved) => {
+      if (active) { setRecord(saved); setReady(true); setStorageError(""); }
+    }).catch(() => {
+      if (active) { setStorageError("Saved guest checkout details couldn’t be read. Retry before starting another checkout."); setReady(true); }
+    });
+    return () => { active = false; };
+  }, [guest, listingId, loadAttempt]);
+
+  async function startCheckout() {
+    if (!listingId || !isOfferId(listingId) || !offerQuery.data || offerQuery.data.status !== "available" || lock.current || Platform.OS === "web") return;
+    lock.current = true;
+    setSubmitting(true);
+    setError("");
+    let currentRecord = record;
+    try {
+      const currentGuest = await createSession();
+      const existing = await findGuestTradeRecovery(apiOrigin, currentGuest.session_id, listingId);
+      if (existing) {
+        currentRecord = existing;
+        setRecord(existing);
+        setReady(true);
+        return;
+      }
+      const saved: GuestTradeRecovery = {
+        version: 1, apiOrigin, guestSessionId: currentGuest.session_id,
+        tradeId: Crypto.randomUUID(), listingId,
+        amountShannons: offerQuery.data.amount_shannons,
+        createdAt: new Date().toISOString(), acknowledged: false,
+      };
+      currentRecord = saved;
+      await saveGuestTradeRecovery(saved);
+      setRecord(saved);
+      const trade = await create.mutateAsync({
+        key: saved.tradeId,
+        input: { listing_id: saved.listingId, expected_amount_shannons: saved.amountShannons },
+        guestSession: currentGuest.guest_session,
+        guestSessionId: currentGuest.session_id,
+      });
+      if (!belongsToGuestTrade(trade, saved)) {
+        setError("The server response didn’t match this guest checkout. Resume it to reconcile safely.");
+        return;
+      }
+      const acknowledged = { ...saved, acknowledged: true };
+      await saveGuestTradeRecovery(acknowledged).catch(() => {});
+      setRecord(acknowledged);
+      router.replace(`/guest-transaction/${saved.tradeId}` as Href);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409 && currentRecord) {
+        router.replace(`/guest-transaction/${currentRecord.tradeId}` as Href);
+        return;
+      }
+      if (cause instanceof ApiError && cause.status !== undefined && cause.status < 500 && cause.status !== 401 && currentRecord) {
+        await removeGuestTradeRecovery(currentRecord).catch(() => {});
+        setRecord(null);
+      }
+      setError(cause instanceof Error ? cause.message : "Checkout result is unclear. Your saved guest checkout can be resumed.");
+    } finally {
+      lock.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Page title="Checkout" back showNotifications={false}>
+      {guestState === "error" ? <StatePanel title="Guest session unavailable" message="Secure guest checkout details couldn’t be restored." action="Retry" onAction={() => void useGuestSessionStore.getState().restore()} />
+        : !ready || offerQuery.isPending ? <StatePanel title="Loading checkout" message="One moment." />
+            : storageError ? <StatePanel title="Saved checkout unavailable" message={storageError} action="Retry" onAction={() => { setStorageError(""); setReady(false); setLoadAttempt((attempt) => attempt + 1); }} />
+            : offerQuery.isError ? <StatePanel title="Offer unavailable" message={offerQuery.error.message} action="Retry" onAction={() => void offerQuery.refetch()} />
+              : !listingId || !isOfferId(listingId) ? <StatePanel title="Offer unavailable" message="This Offer link is invalid." />
+                : !offerQuery.data ? <StatePanel title="Offer unavailable" message="This Offer could not be found." />
+                  : record ? <View style={ui.panel}>
+                    <Text style={ui.heading}>Guest checkout in progress</Text>
+                    <Text style={ui.body}>{formatShannons(record.amountShannons)}</Text>
+                    <Text style={ui.muted}>{record.acknowledged ? "Resume checking this checkout." : "Check whether the server received this request before retrying."}</Text>
+                    <ErrorText text={error} />
+                    <Button label="Resume guest checkout" onPress={() => router.replace(`/guest-transaction/${record.tradeId}` as Href)} />
+                  </View>
+                    : Date.parse(offerQuery.data.expires_at) <= now || offerQuery.data.status !== "available" ? <StatePanel title="Offer unavailable" message="This Offer is expired or no longer available." action="Refresh Offer" onAction={() => void offerQuery.refetch()} />
+                      : (
+                        <>
+                          <View style={ui.panel}>
+                            <Text style={ui.heading}>Offer · {offerQuery.data.id.slice(0, 8).toUpperCase()}</Text>
+                            <Text style={ui.title}>{formatShannons(offerQuery.data.amount_shannons)}</Text>
+                            <Text style={ui.muted}>Guest checkout creates a secure session on this device so you can resume it later.</Text>
+                          </View>
+                          {Platform.OS === "web" ? <StatePanel title="Sign in to buy on web" message="Guest checkout is available in the mobile app. Sign in to continue here." action="Sign in" onAction={() => signIn(router)} /> : null}
+                          <ErrorText text={error} />
+                          {Platform.OS !== "web" ? <Button label={create.isPending || submitting ? "Starting checkout…" : "Continue as guest"} disabled={create.isPending || submitting} onPress={() => void startCheckout()} /> : null}
+                          <Button secondary label="Sign in to checkout" onPress={() => signIn(router)} />
                         </>
                       )}
     </Page>

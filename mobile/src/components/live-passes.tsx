@@ -3,9 +3,12 @@ import { Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Crypto from "expo-crypto";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
-import { useOwnedPass, useOwnedPasses, usePublishOffer } from "../hooks/use-account";
+import { useOwnedPass, useOwnedPasses, usePublishOffer, useRedeemPass } from "../hooks/use-account";
 import { apiOrigin, ApiError, ckbFromShannons, isOfferId, shannonsFromCkb, type OwnedPass, type PublishOfferInput } from "../data/api";
 import { useSessionStore } from "../state/session";
+import { useGuestSessionStore } from "../state/guest-session";
+import { useGuestPass, useGuestPasses, useGuestRedeemPass } from "../hooks/use-guest";
+import { listGuestTradeRecoveries, type GuestTradeRecovery } from "../data/trade-recovery";
 import { useTheme } from "../theme";
 import { Button, StatePanel } from "./ui";
 import { ErrorText, Field, Page } from "./screens";
@@ -34,15 +37,82 @@ function passStatus(status: OwnedPass["status"]) {
   return status[0].toUpperCase() + status.slice(1);
 }
 
+function GuestCheckoutRecoveries({ sessionId }: { sessionId: string }) {
+  const { ui } = useTheme();
+  const router = useRouter();
+  const [records, setRecords] = useState<GuestTradeRecovery[]>([]);
+  const [loadedSession, setLoadedSession] = useState("");
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    listGuestTradeRecoveries(apiOrigin, sessionId).then((saved) => {
+      if (active) { setRecords(saved); setError(""); setLoadedSession(sessionId); }
+    }).catch(() => {
+      if (active) { setError("Saved guest checkout details couldn’t be read."); setLoadedSession(sessionId); }
+    });
+    return () => { active = false; };
+  }, [sessionId, attempt]);
+
+  if (loadedSession !== sessionId) return <StatePanel title="Checking guest checkouts" message="One moment." />;
+  if (error) return <StatePanel title="Guest checkouts unavailable" message={error} action="Retry" onAction={() => setAttempt((value) => value + 1)} />;
+  if (!records.length) return null;
+  return (
+    <View style={{ gap: 10 }}>
+      <Text style={ui.heading}>Guest checkouts</Text>
+      {records.map((record) => (
+        <View key={record.tradeId} style={ui.panel}>
+          <Text style={ui.body}>Checkout · {record.tradeId.slice(0, 8).toUpperCase()}</Text>
+          <Text style={ui.muted}>{new Date(record.createdAt).toLocaleString()}</Text>
+          <Button label="Resume guest checkout" secondary onPress={() => router.push(`/guest-transaction/${record.tradeId}` as Href)} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function LinkedGuestPasses() {
+  const { ui } = useTheme();
+  const router = useRouter();
+  const guest = useGuestSessionStore((state) => state.session);
+  const query = useGuestPasses(Boolean(guest));
+  const passes = query.data?.pages.flatMap((page) => page.items) ?? [];
+  if (!guest) return null;
+  return (
+    <View style={{ gap: 10 }}>
+      <Text style={ui.heading}>Guest Passes</Text>
+      {query.isPending ? <StatePanel title="Loading guest Passes" message="One moment." />
+        : query.isError && !query.data ? <StatePanel title="Guest Passes unavailable" message={query.error.message} action="Retry" onAction={() => void query.refetch()} />
+          : passes.length === 0 ? <Text style={ui.muted}>No Passes are attached to this guest checkout yet.</Text>
+            : passes.map((pass) => (
+              <View key={pass.id} style={ui.panel}>
+                <Text style={ui.heading}>Pass · {pass.id.slice(0, 8).toUpperCase()}</Text>
+                <Text style={ui.muted}>{passStatus(pass.status)}{pass.listing_id ? " · Offer created" : ""}</Text>
+                <Button label="View guest Pass" secondary onPress={() => router.push({ pathname: "/asset/[id]", params: { id: pass.id, guest: "1" } })} />
+              </View>
+            ))}
+      {query.hasNextPage ? <Button label={query.isFetchingNextPage ? "Loading…" : "Load more guest Passes"} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} secondary /> : null}
+    </View>
+  );
+}
+
 export function LivePasses() {
   const { ui } = useTheme();
   const router = useRouter();
   const session = useSessionStore((state) => state.session);
-  const query = useOwnedPasses();
+  const guest = useGuestSessionStore((state) => state.session);
+  const guestState = useGuestSessionStore((state) => state.status);
+  const accountQuery = useOwnedPasses();
+  const guestQuery = useGuestPasses(!session);
+  const query = session ? accountQuery : guestQuery;
   const passes = query.data?.pages.flatMap((page) => page.items) ?? [];
   return (
     <Page title="My Passes" showNotifications={false}>
-      {!session ? (
+      {guest ? <GuestCheckoutRecoveries sessionId={guest.session_id} /> : null}
+      {!session && guestState === "restoring" ? (
+        <StatePanel title="Checking guest Passes" message="One moment." />
+      ) : !session && !guest ? (
         <StatePanel title="Sign in to view your Passes" message="Owned Passes are available to their account holder." action="Sign in" onAction={() => router.push("/sign-in")} />
       ) : query.isPending ? (
         <StatePanel title="Loading your Passes" message="One moment." />
@@ -56,23 +126,28 @@ export function LivePasses() {
             <View key={pass.id} style={ui.panel}>
               <Text style={ui.heading}>Pass · {pass.id.slice(0, 8).toUpperCase()}</Text>
               <Text style={ui.muted}>{passStatus(pass.status)}{pass.listing_id ? " · Offer created" : ""}</Text>
-              <Button label="View Pass" secondary onPress={() => router.push(`/asset/${pass.id}` as Href)} />
+              <Button label="View Pass" secondary onPress={() => router.push(session ? `/asset/${pass.id}` as Href : { pathname: "/asset/[id]", params: { id: pass.id, guest: "1" } })} />
             </View>
           ))}
           {query.hasNextPage && <Button label={query.isFetchingNextPage ? "Loading…" : "Load more Passes"} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} secondary />}
           <Button label="Refresh Passes" secondary onPress={() => void query.refetch()} />
         </>
       )}
+      {session && guest ? <LinkedGuestPasses /> : null}
     </Page>
   );
 }
 
 export function LivePassDetails() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, guest: guestParam } = useLocalSearchParams<{ id: string; guest?: string }>();
   const { ui } = useTheme();
   const router = useRouter();
-  const query = useOwnedPass(id);
+  const guestMode = guestParam === "1";
+  const accountQuery = useOwnedPass(id, !guestMode);
+  const guestQuery = useGuestPass(id, guestMode);
+  const query = guestMode ? guestQuery : accountQuery;
   const pass = query.data;
+  const redeemPath = guestMode ? `/redeem/${id}?guest=1` : `/redeem/${id}`;
   return (
     <Page title="Your Pass" back showNotifications={false}>
       {query.isPending ? <StatePanel title="Loading Pass" message="One moment." /> : query.isError ? <StatePanel title="Pass unavailable" message="This Pass could not be loaded for your account." action="Retry" onAction={() => void query.refetch()} /> : pass ? (
@@ -81,15 +156,93 @@ export function LivePassDetails() {
             <Text style={ui.heading}>Pass · {pass.id.toUpperCase()}</Text>
             <Text style={ui.body}>Status · {passStatus(pass.status)}</Text>
           </View>
-          {pass.listing_id ? (
-            <Button label="View Offer" onPress={() => router.push(`/offers/${pass.listing_id}` as Href)} />
-          ) : pass.status === "available" ? (
-            <Button label="Create Offer" onPress={() => router.push(`/sell/${pass.id}` as Href)} />
-          ) : (
-            <Text style={ui.muted}>An Offer can be created only from an available Pass without an existing Offer.</Text>
-          )}
+          {pass.listing_id ? <Button label="View Offer" onPress={() => router.push(`/offers/${pass.listing_id}` as Href)} /> : null}
+          {!guestMode && pass.status === "available" ? (
+            <>
+              {!pass.listing_id ? <Button label="Create Offer" onPress={() => router.push(`/sell/${pass.id}` as Href)} /> : null}
+            </>
+          ) : null}
+          {pass.status === "available" ? <Button secondary label="Redeem Pass" onPress={() => router.push(redeemPath as Href)} /> : !pass.listing_id && !guestMode ? (
+            <Text style={ui.muted}>Only an available Pass can be published or redeemed.</Text>
+          ) : null}
         </>
       ) : <StatePanel title="Pass unavailable" message="This Pass could not be found." />}
+    </Page>
+  );
+}
+
+export function LiveRedeemPass() {
+  const { id: rawId, guest: guestParam } = useLocalSearchParams<{ id?: string | string[]; guest?: string }>();
+  const id = typeof rawId === "string" && isOfferId(rawId) ? rawId : undefined;
+  const guestMode = guestParam === "1";
+  const { ui } = useTheme();
+  const router = useRouter();
+  const session = useSessionStore((state) => state.session);
+  const guestSession = useGuestSessionStore((state) => state.session);
+  const accountQuery = useOwnedPass(id, !guestMode);
+  const guestQuery = useGuestPass(id, guestMode);
+  const query = guestMode ? guestQuery : accountQuery;
+  const accountRedeem = useRedeemPass();
+  const guestRedeem = useGuestRedeemPass();
+  const redeem = guestMode ? guestRedeem : accountRedeem;
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState("");
+  const pass = query.data;
+
+  async function confirmRedemption() {
+    if ((!guestMode && !session) || (guestMode && !guestSession) || !id || pass?.status !== "available" || redeem.isPending) return;
+    setError("");
+    try {
+      const result = await redeem.mutateAsync(id);
+      if (result.status !== "redeemed") {
+        const refreshed = await query.refetch();
+        if (refreshed.data?.status !== "redeemed") setError("The server did not confirm that this Pass was redeemed.");
+      }
+    } catch (cause) {
+      const refreshed = await query.refetch();
+      if (refreshed.data?.status === "redeemed") return;
+      setError(cause instanceof ApiError && cause.status === 409
+        ? cause.message || "This Pass cannot be redeemed again."
+        : cause instanceof Error ? cause.message : "Redemption could not be confirmed. Check this Pass status and try again.");
+    }
+  }
+
+  return (
+    <Page title="Redeem Pass" back showNotifications={false}>
+      {!guestMode && !session ? (
+        <StatePanel title="Sign in required" message="Only the Pass owner can redeem it." action="Sign in" onAction={() => router.push("/sign-in")} />
+      ) : guestMode && !guestSession ? (
+        <StatePanel title="Guest session unavailable" message="Sign in or return to the guest checkout on this device." action="Sign in" onAction={() => router.push("/sign-in")} />
+      ) : !id ? (
+        <StatePanel title="Pass unavailable" message="This Pass link is invalid." />
+      ) : query.isPending ? (
+        <StatePanel title="Checking Pass" message="One moment." />
+      ) : query.isError ? (
+        <StatePanel title="Pass unavailable" message={query.error.message} action="Retry" onAction={() => void query.refetch()} />
+      ) : !pass ? (
+        <StatePanel title="Pass unavailable" message="This Pass could not be found for your account." />
+      ) : pass.status === "redeemed" ? (
+        <StatePanel title="Pass already redeemed" message="This Pass has already been marked as redeemed." />
+      ) : pass.status !== "available" ? (
+        <StatePanel title="Pass can’t be redeemed" message={`This Pass is ${pass.status} and is not available for redemption.`} />
+      ) : (
+        <>
+          <View style={ui.panel}>
+            <Text style={ui.heading}>Pass · {pass.id.toUpperCase()}</Text>
+            <Text style={ui.body}>Confirm that you want to mark this Pass as redeemed. This action cannot be undone.</Text>
+            <Text style={ui.muted}>This records redemption with Reworth. It is not a merchant credential or entry code.</Text>
+          </View>
+          <ErrorText text={error} />
+          {!confirming ? (
+            <Button label="Redeem Pass" onPress={() => { setError(""); setConfirming(true); }} />
+          ) : (
+            <>
+              <Button label={redeem.isPending ? "Redeeming…" : "Confirm redemption"} disabled={redeem.isPending} onPress={() => void confirmRedemption()} />
+              <Button secondary label="Go back" disabled={redeem.isPending} onPress={() => setConfirming(false)} />
+            </>
+          )}
+        </>
+      )}
     </Page>
   );
 }

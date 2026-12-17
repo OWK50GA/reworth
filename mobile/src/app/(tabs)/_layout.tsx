@@ -3,12 +3,12 @@ import { Icon } from "../../components/ui";
 import { useTheme } from "../../theme";
 import { apiConfigured } from "../../data/api";
 export default function TabLayout() {
-  const { colors, reducedMotion } = useTheme();
+  const { colors } = useTheme();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        animation: reducedMotion ? "none" : "fade",
+        animation: "none",
         tabBarActiveTintColor: colors.teal,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {

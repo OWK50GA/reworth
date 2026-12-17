@@ -5,7 +5,45 @@ export type Offer = {
   amount_shannons: string;
   asset: "CKB";
   share_url: string;
+  metadata: OfferMetadata | null;
+  pass: OfferPass | null;
+  status: string;
+  listed_at: string | null;
   expires_at: string;
+};
+
+export type OfferMedia = {
+  id: string;
+  media_type: string;
+  url: string;
+  alt_text: string | null;
+  position: number;
+};
+export type OfferMerchant = {
+  name: string | null;
+  location: string | null;
+  verified: boolean | null;
+};
+export type OfferMetadata = {
+  listing_id: string | null;
+  version: number | null;
+  title: string;
+  description: string | null;
+  merchant_id: string | null;
+  merchant: OfferMerchant | null;
+  city: string | null;
+  currency: string | null;
+  categories: string[];
+  redemption: string | null;
+  restrictions: string | null;
+  redemption_start_at: string | null;
+  redemption_end_at: string | null;
+  media: OfferMedia[];
+};
+export type OfferPass = {
+  type: string;
+  unit: string | null;
+  remaining: number | null;
 };
 
 export type OffersPage = {
@@ -15,6 +53,14 @@ export type OffersPage = {
 export type OwnedPassStatus = "draft" | "available" | "reserved" | "sold" | "redeemed" | "expired";
 export type OwnedPass = { id: string; status: OwnedPassStatus; listing_id: string | null };
 export type OwnedPassesPage = { items: OwnedPass[]; next_cursor: string | null };
+export type GuestSession = { session_id: string; guest_session: string; expires_at: string };
+export type Notification = {
+  id: string; kind: string; title: string; body: string; data: unknown;
+  read_at: string | null; saved: boolean; created_at: string;
+};
+export type NotificationPage = { items: Notification[]; next_cursor: string | null; unread_count: number };
+export type NotificationSync = { saved: Notification[]; rejected_ids: string[] };
+export type BuyerCredential = { token: string; guestSession?: never } | { guestSession: string; token?: never };
 export type PublishOfferInput = { entitlement_id: string; amount_shannons: string; expires_at: string };
 export type TradeStatus = "creating_invoice" | "awaiting_payment" | "settling" | "completing" | "completed" | "cancelling" | "cancelled";
 export type Trade = {
@@ -71,11 +117,11 @@ export type SavedSearch = {
 export type SavedSearchInput = Omit<SavedSearch, "id" | "created_at" | "updated_at">;
 
 export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly status?: number,
-  ) {
+  readonly status?: number;
+
+  constructor(message: string, status?: number) {
     super(message);
+    this.status = status;
   }
 }
 
@@ -132,6 +178,70 @@ export function isOfferId(value: string) {
   return isUuid(value);
 }
 
+function parseOfferMedia(value: unknown): OfferMedia | null {
+  if (
+    !isRecord(value) ||
+    !isUuid(value.id) ||
+    typeof value.media_type !== "string" ||
+    !value.media_type.startsWith("image/") ||
+    typeof value.url !== "string" ||
+    !/^https:\/\//i.test(value.url) ||
+    !(value.alt_text === null || typeof value.alt_text === "string") ||
+    !Number.isSafeInteger(value.position) ||
+    (value.position as number) < 0
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    media_type: value.media_type,
+    url: value.url,
+    alt_text: value.alt_text,
+    position: value.position as number,
+  };
+}
+
+function parseOfferMetadata(value: unknown): OfferMetadata | null {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value) || typeof value.title !== "string") {
+    throw new ApiError("The server returned invalid Offer metadata.");
+  }
+  const merchant = isRecord(value.merchant)
+    ? {
+        name: typeof value.merchant.name === "string" ? value.merchant.name : null,
+        location: typeof value.merchant.location === "string" ? value.merchant.location : null,
+        verified: typeof value.merchant.verified === "boolean" ? value.merchant.verified : null,
+      }
+    : null;
+  return {
+    listing_id: isUuid(value.listing_id) ? value.listing_id : null,
+    version: Number.isSafeInteger(value.version) && (value.version as number) > 0 ? value.version as number : null,
+    title: value.title,
+    description: typeof value.description === "string" ? value.description : null,
+    merchant_id: isUuid(value.merchant_id) ? value.merchant_id : null,
+    merchant,
+    city: typeof value.city === "string" ? value.city : null,
+    currency: typeof value.currency === "string" ? value.currency : null,
+    categories: stringArray(value.categories) ? value.categories : [],
+    redemption: typeof value.redemption === "string" ? value.redemption : null,
+    restrictions: typeof value.restrictions === "string" ? value.restrictions : null,
+    redemption_start_at: typeof value.redemption_start_at === "string" && Number.isFinite(Date.parse(value.redemption_start_at)) ? value.redemption_start_at : null,
+    redemption_end_at: typeof value.redemption_end_at === "string" && Number.isFinite(Date.parse(value.redemption_end_at)) ? value.redemption_end_at : null,
+    media: Array.isArray(value.media)
+      ? value.media.map(parseOfferMedia).filter((item): item is OfferMedia => item !== null).sort((a, b) => a.position - b.position)
+      : [],
+  };
+}
+
+function parseOfferPass(value: unknown): OfferPass | null {
+  if (!isRecord(value) || typeof value.type !== "string") return null;
+  return {
+    type: value.type,
+    unit: typeof value.unit === "string" ? value.unit : null,
+    remaining: Number.isSafeInteger(value.remaining) && (value.remaining as number) >= 0 ? value.remaining as number : null,
+  };
+}
+
 function parseOffer(value: unknown): Offer {
   if (
     !isRecord(value) ||
@@ -155,6 +265,10 @@ function parseOffer(value: unknown): Offer {
     amount_shannons: value.amount_shannons,
     asset: "CKB",
     share_url: value.share_url,
+    metadata: parseOfferMetadata(value.metadata),
+    pass: parseOfferPass(value.pass),
+    status: typeof value.status === "string" ? value.status : "available",
+    listed_at: typeof value.listed_at === "string" && Number.isFinite(Date.parse(value.listed_at)) ? value.listed_at : null,
     expires_at: value.expires_at,
   };
 }
@@ -195,7 +309,9 @@ type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "DELETE";
   body?: unknown;
   token?: string;
+  guestSession?: string;
   idempotencyKey?: string;
+  allowBothCredentials?: boolean;
 };
 
 async function request<T>(
@@ -203,7 +319,8 @@ async function request<T>(
   parse: (value: unknown) => T,
   options: RequestOptions = {},
 ): Promise<T> {
-  const { signal, method = "GET", body: requestBody, token, idempotencyKey } = options;
+  const { signal, method = "GET", body: requestBody, token, guestSession, idempotencyKey, allowBothCredentials } = options;
+  if (token && guestSession && !allowBothCredentials) throw new ApiError("Use either account or guest credentials, not both.");
   if (configurationError) throw new ApiError(configurationError);
   if (signal?.aborted) throw new ApiError("Request cancelled.");
 
@@ -223,6 +340,7 @@ async function request<T>(
         Accept: "application/json",
         ...(requestBody === undefined ? {} : { "Content-Type": "application/json" }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(guestSession ? { "X-Guest-Session": guestSession } : {}),
         ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
       ...(requestBody === undefined ? {} : { body: JSON.stringify(requestBody) }),
@@ -283,6 +401,42 @@ function parseOwnedPassesPage(value: unknown): OwnedPassesPage {
     throw new ApiError("The server returned an invalid Pass list.");
   }
   return { items: value.items.map(parseOwnedPass), next_cursor: value.next_cursor };
+}
+function parseGuestSession(value: unknown): GuestSession {
+  if (!isRecord(value) || !isUuid(value.session_id) || typeof value.guest_session !== "string" || !value.guest_session ||
+    typeof value.expires_at !== "string" || !Number.isFinite(Date.parse(value.expires_at))) {
+    throw new ApiError("The server returned an invalid guest session.");
+  }
+  return { session_id: value.session_id, guest_session: value.guest_session, expires_at: value.expires_at };
+}
+function parseGuestLink(value: unknown) {
+  if (!isRecord(value) || !isUuid(value.session_id) || !Number.isSafeInteger(value.migrated_notifications) || (value.migrated_notifications as number) < 0) {
+    throw new ApiError("The server returned an invalid guest link response.");
+  }
+  return { session_id: value.session_id, migrated_notifications: value.migrated_notifications as number };
+}
+function parseNotification(value: unknown): Notification {
+  if (!isRecord(value) || !isUuid(value.id) || typeof value.kind !== "string" ||
+    typeof value.title !== "string" || typeof value.body !== "string" ||
+    !("data" in value) ||
+    !(value.read_at === null || typeof value.read_at === "string" && Number.isFinite(Date.parse(value.read_at))) ||
+    typeof value.saved !== "boolean" || typeof value.created_at !== "string" || !Number.isFinite(Date.parse(value.created_at))) {
+    throw new ApiError("The server returned an invalid notification.");
+  }
+  return { id: value.id, kind: value.kind, title: value.title, body: value.body, data: value.data, read_at: value.read_at, saved: value.saved, created_at: value.created_at };
+}
+function parseNotificationPage(value: unknown): NotificationPage {
+  if (!isRecord(value) || !Array.isArray(value.items) || !(value.next_cursor === null || isUuid(value.next_cursor)) ||
+    !Number.isSafeInteger(value.unread_count) || (value.unread_count as number) < 0) {
+    throw new ApiError("The server returned an invalid notification feed.");
+  }
+  return { items: value.items.map(parseNotification), next_cursor: value.next_cursor, unread_count: value.unread_count as number };
+}
+function parseNotificationSync(value: unknown): NotificationSync {
+  if (!isRecord(value) || !Array.isArray(value.saved) || !Array.isArray(value.rejected_ids) || !value.rejected_ids.every(isUuid)) {
+    throw new ApiError("The server returned an invalid notification sync response.");
+  }
+  return { saved: value.saved.map(parseNotification), rejected_ids: value.rejected_ids };
 }
 
 function parseUser(value: unknown): User {
@@ -407,23 +561,52 @@ export function formatOfferExpiry(timestamp: string) {
   });
 }
 
-export function listOwnedPasses(token: string, after?: string, signal?: AbortSignal) {
+export function listOwnedPasses(credential: BuyerCredential, after?: string, signal?: AbortSignal) {
   const query = new URLSearchParams({ limit: "20" });
   if (after) query.set("after", after);
-  return request(`/v1/me/entitlements?${query}`, parseOwnedPassesPage, { signal, token });
+  return request(`/v1/me/entitlements?${query}`, parseOwnedPassesPage, { ...credential, signal });
 }
-export function getOwnedPass(token: string, id: string, signal?: AbortSignal) {
-  return request(`/v1/entitlements/${encodeURIComponent(id)}`, parseOwnedPass, { signal, token });
+export function createGuestSession() {
+  return request("/v1/guest/session", parseGuestSession, { method: "POST" });
+}
+export function linkGuestSession(token: string, guestSession: string) {
+  return request("/v1/guest/session/link", parseGuestLink, { method: "POST", token, guestSession, allowBothCredentials: true });
+}
+export function getOwnedPass(credential: BuyerCredential, id: string, signal?: AbortSignal) {
+  return request(`/v1/entitlements/${encodeURIComponent(id)}`, parseOwnedPass, { ...credential, signal });
+}
+export function redeemPass(credential: BuyerCredential, id: string) {
+  return request(`/v1/entitlements/${encodeURIComponent(id)}/redeem`, parseOwnedPass, { ...credential, method: "POST" });
 }
 export function publishOffer(token: string, idempotencyKey: string, input: PublishOfferInput) {
   return request("/v1/listings", parseOffer, { method: "POST", token, idempotencyKey, body: input });
 }
-export function createTrade(token: string, idempotencyKey: string, input: CreateTradeInput) {
-  return request("/v1/trades", parseTrade, { method: "POST", token, idempotencyKey, body: input });
+export function createTrade(credential: BuyerCredential, idempotencyKey: string, input: CreateTradeInput) {
+  return request("/v1/trades", parseTrade, { method: "POST", ...credential, idempotencyKey, body: input });
 }
-export function getTrade(token: string, id: string, signal?: AbortSignal) {
-  return request(`/v1/trades/${encodeURIComponent(id)}`, parseTrade, { token, signal });
+export function getTrade(credential: BuyerCredential, id: string, signal?: AbortSignal) {
+  return request(`/v1/trades/${encodeURIComponent(id)}`, parseTrade, { ...credential, signal });
 }
-export function cancelTrade(token: string, id: string) {
-  return request(`/v1/trades/${encodeURIComponent(id)}/cancel`, parseTrade, { method: "POST", token });
+export function cancelTrade(credential: BuyerCredential, id: string) {
+  return request(`/v1/trades/${encodeURIComponent(id)}/cancel`, parseTrade, { method: "POST", ...credential });
+}
+export function listNotifications(credential: BuyerCredential, after?: string, signal?: AbortSignal) {
+  const query = new URLSearchParams({ limit: "20" });
+  if (after) query.set("after", after);
+  return request(`/v1/me/notifications?${query}`, parseNotificationPage, { ...credential, signal });
+}
+export function markNotificationRead(credential: BuyerCredential, id: string) {
+  return request(`/v1/me/notifications/${encodeURIComponent(id)}/read`, parseNotification, { method: "POST", ...credential });
+}
+export function markAllNotificationsRead(credential: BuyerCredential) {
+  return request("/v1/me/notifications/read-all", (value) => {
+    if (!isRecord(value) || !Number.isSafeInteger(value.marked_read) || (value.marked_read as number) < 0) throw new ApiError("The server returned an invalid read confirmation.");
+    return value.marked_read as number;
+  }, { method: "POST", ...credential });
+}
+export function syncSavedNotifications(credential: BuyerCredential, ids: string[]) {
+  return request("/v1/me/notifications/sync", parseNotificationSync, { method: "POST", ...credential, body: { notification_ids: ids } });
+}
+export function unsaveNotification(credential: BuyerCredential, id: string) {
+  return request(`/v1/me/notifications/${encodeURIComponent(id)}/saved`, parseNotification, { method: "DELETE", ...credential });
 }

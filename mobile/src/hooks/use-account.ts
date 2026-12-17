@@ -14,6 +14,7 @@ import {
   updateSavedSearch,
   listOwnedPasses,
   publishOffer,
+  redeemPass,
   cancelTrade,
   createTrade,
   getTrade,
@@ -97,16 +98,16 @@ export function useOwnedPasses() {
     queryKey: accountKey(session?.id ?? "", "passes"),
     enabled: Boolean(session),
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => accountRequest(session!.id, (token) => listOwnedPasses(token, pageParam, signal)),
+    queryFn: ({ pageParam, signal }) => accountRequest(session!.id, (token) => listOwnedPasses({ token }, pageParam, signal)),
     getNextPageParam: (page) => page.next_cursor ?? undefined,
   });
 }
-export function useOwnedPass(id: string | undefined) {
+export function useOwnedPass(id: string | undefined, enabled = true) {
   const session = useSessionStore((state) => state.session);
   return useQuery({
     queryKey: accountKey(session?.id ?? "", `pass:${id ?? ""}`),
-    enabled: Boolean(session && id),
-    queryFn: ({ signal }) => accountRequest(session!.id, (token) => getOwnedPass(token, id!, signal)),
+    enabled: Boolean(session && id && enabled),
+    queryFn: ({ signal }) => accountRequest(session!.id, (token) => getOwnedPass({ token }, id!, signal)),
   });
 }
 export function usePublishOffer() {
@@ -126,12 +127,28 @@ export function usePublishOffer() {
     },
   });
 }
+export function useRedeemPass() {
+  const session = useSessionStore((state) => state.session);
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => {
+      if (!session) throw new Error("Sign in to redeem this Pass.");
+      return accountRequest(session.id, (token) => redeemPass({ token }, id));
+    },
+    onSuccess: (pass) => {
+      if (session) {
+        client.setQueryData(accountKey(session.id, `pass:${pass.id}`), pass);
+        void client.invalidateQueries({ queryKey: accountKey(session.id, "passes") });
+      }
+    },
+  });
+}
 export function useTrade(id: string | undefined, enabled = true, poll = false) {
   const session = useSessionStore((state) => state.session);
   return useQuery({
     queryKey: accountKey(session?.id ?? "", `trade:${id ?? ""}`),
     enabled: Boolean(session && id && enabled),
-    queryFn: ({ signal }) => accountRequest(session!.id, (token) => getTrade(token, id!, signal)),
+    queryFn: ({ signal }) => accountRequest(session!.id, (token) => getTrade({ token }, id!, signal)),
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       if (!poll || !status || status === "completed" || status === "cancelled") return false;
@@ -145,7 +162,7 @@ export function useCreateTrade() {
   return useMutation({
     mutationFn: ({ key, input }: { key: string; input: CreateTradeInput }) => {
       if (!session) throw new Error("Sign in to check out.");
-      return accountRequest(session.id, (token) => createTrade(token, key, input));
+      return accountRequest(session.id, (token) => createTrade({ token }, key, input));
     },
     onSuccess: (trade) => {
       if (session) client.setQueryData(accountKey(session.id, `trade:${trade.id}`), trade);
@@ -159,7 +176,7 @@ export function useCancelTrade() {
   return useMutation({
     mutationFn: (id: string) => {
       if (!session) throw new Error("Sign in to cancel checkout.");
-      return accountRequest(session.id, (token) => cancelTrade(token, id));
+      return accountRequest(session.id, (token) => cancelTrade({ token }, id));
     },
     onSuccess: (trade) => {
       if (session) client.setQueryData(accountKey(session.id, `trade:${trade.id}`), trade);

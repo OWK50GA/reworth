@@ -12,6 +12,7 @@ import { apiConfigured } from "../data/api";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "../query-client";
 import { SessionRuntime } from "../hooks/use-account";
+import { GuestSessionRuntime } from "../hooks/use-guest";
 SplashScreen.preventAutoHideAsync().catch(() => {});
 function Content() {
   const { colors, dark, ready, onboarded, reducedMotion } = useTheme();
@@ -89,6 +90,7 @@ export default function RootLayout() {
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         {apiConfigured && <SessionRuntime />}
+        {apiConfigured && <GuestSessionRuntime />}
         <DemoProvider>
           <Content />
         </DemoProvider>

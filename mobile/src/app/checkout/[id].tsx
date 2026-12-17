@@ -1,4 +1,4 @@
 import { apiConfigured } from "../../data/api";
-import { LiveCheckout } from "../../components/live-checkout";
+import { LiveCheckoutEntry } from "../../components/live-checkout";
 import { Checkout as DemoCheckout } from "../../components/screens";
-export default function CheckoutRoute() { return apiConfigured ? <LiveCheckout /> : <DemoCheckout />; }
+export default function CheckoutRoute() { return apiConfigured ? <LiveCheckoutEntry /> : <DemoCheckout />; }
