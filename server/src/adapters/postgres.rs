@@ -217,17 +217,20 @@ impl MerchantOfferStore for PostgresStore {
         let end = offer_timestamp(draft.metadata.redemption_end_at.as_ref())?;
         let mut tx = self.pool.begin().await.map_err(db_error)?;
 
-        if let Some(existing) = sqlx::query_as::<_, (Uuid, Uuid, Uuid, String, DateTime<Utc>)>(
-            "SELECT id,entitlement_id,seller_id,amount_shannons::text,expires_at FROM listings WHERE id=$1 FOR UPDATE",
+        if let Some(existing) = sqlx::query_as::<_, (Uuid, Uuid, Uuid, String, DateTime<Utc>, String, i64)>(
+            "SELECT l.id,l.entitlement_id,l.seller_id,l.amount_shannons::text,l.expires_at,e.unit,e.remaining_units FROM listings l JOIN entitlements e ON e.id=l.entitlement_id WHERE l.id=$1 FOR UPDATE",
         )
         .bind(draft.listing.id)
         .fetch_optional(&mut *tx)
         .await
         .map_err(db_error)?
         {
-            if existing.2 != draft.listing.seller_id
+            if existing.1 != draft.listing.entitlement_id.0
+                || existing.2 != draft.listing.seller_id
                 || existing.3 != draft.listing.amount_shannons.to_string()
                 || existing.4 != draft.listing.expires_at
+                || existing.5 != draft.unit
+                || existing.6 != remaining
             {
                 return Err(PortError::Conflict);
             }

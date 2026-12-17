@@ -148,6 +148,16 @@ async fn trade_notification(
     body: &str,
 ) -> PortResult<()> {
     let dedupe = format!("trade:{trade_id}:{kind}");
+    // Link-to-account locks the same guest session row. Serializing recipient
+    // resolution with that operation prevents a notification from being
+    // committed to the guest inbox after the link transaction has completed.
+    sqlx::query_scalar::<_, Uuid>(
+        "SELECT gs.id FROM trades t JOIN guest_sessions gs ON gs.id=t.buyer_id WHERE t.id=$1 FOR UPDATE OF gs",
+    )
+    .bind(trade_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(db_error)?;
     sqlx::query("INSERT INTO notifications (id,user_id,guest_session_id,trade_id,dedupe_key,kind,title,body,data) SELECT $1,CASE WHEN gs.id IS NULL THEN t.buyer_id ELSE gs.linked_user_id END,CASE WHEN gs.id IS NULL OR gs.linked_user_id IS NOT NULL THEN NULL ELSE gs.id END,t.id,$2,$3,$4,$5,jsonb_build_object('trade_id',t.id) FROM trades t LEFT JOIN guest_sessions gs ON gs.id=t.buyer_id WHERE t.id=$6 AND (gs.id IS NOT NULL OR EXISTS (SELECT 1 FROM users WHERE id=t.buyer_id)) ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING")
         .bind(Uuid::new_v4()).bind(dedupe).bind(kind).bind(title).bind(body).bind(trade_id).execute(connection).await.map_err(db_error)?;
     Ok(())

@@ -559,13 +559,46 @@ pub async fn create_merchant_offer(
             )
         })?
         .with_timezone(&Utc);
+    let expires_at =
+        DateTime::from_timestamp_micros(expires_at.timestamp_micros()).ok_or(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "expires_at is outside the supported timestamp range",
+        ))?;
+    let amount_shannons = amount(&input.amount_shannons)?;
+
+    // The idempotency key is also the listing ID. Resolve a committed listing
+    // before applying the new-request expiry rule, so a retry remains safe even
+    // when the original offer has since expired.
+    match state.service.listing_snapshot(id).await {
+        Ok(existing)
+            if existing.listing.listing.seller_id == user.id
+                && existing.listing.listing.amount_shannons == amount_shannons
+                && existing.listing.listing.expires_at == expires_at
+                && existing.listing.pass.unit == input.unit
+                && existing.listing.pass.remaining == input.remaining =>
+        {
+            let mut result = response(StatusCode::OK, ListingResponse::from(existing));
+            result.headers_mut().insert(
+                header::LOCATION,
+                format!("/v1/listings/{id}").parse().unwrap(),
+            );
+            return Ok(result);
+        }
+        Ok(_) => {
+            return Err(ApiError(
+                StatusCode::CONFLICT,
+                "request conflicts with a previous idempotency key",
+            ));
+        }
+        Err(PortError::NotFound) => {}
+        Err(error) => return Err(error.into()),
+    }
     if expires_at <= Utc::now() {
         return Err(ApiError(
             StatusCode::UNPROCESSABLE_ENTITY,
             "expires_at must be in the future",
         ));
     }
-    let amount_shannons = amount(&input.amount_shannons)?;
     let redemption_start_at = optional_timestamp(input.redemption_start_at)?;
     let redemption_end_at = optional_timestamp(input.redemption_end_at)?;
     let listing = Listing {
