@@ -101,9 +101,10 @@ if [[ "$SEED_MEDIA" == "true" ]]; then
   cities=(Lagos Abuja Ibadan 'Port Harcourt')
   for ((i = 1; i <= SEED_COUNT; i++)); do
     listing_hash=$(printf 'reworth-staging-seed-listing-%s' "$i" | md5sum | cut -c1-32)
+    listing_uuid="${listing_hash:0:8}-${listing_hash:8:4}-${listing_hash:12:4}-${listing_hash:16:4}-${listing_hash:20:12}"
     category="${categories[$(((i - 1) % 4))]}"
     city="${cities[$(((i - 1) % 4))]}"
-    object_key="${MEDIA_OBJECT_PREFIX}/${listing_hash}/cover.svg"
+    object_key="${MEDIA_OBJECT_PREFIX}/${listing_uuid}/cover.svg"
     image_path="${upload_dir}/${i}.svg"
     cat > "$image_path" <<SVG
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">

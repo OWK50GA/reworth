@@ -5,7 +5,7 @@ use crate::{
     guest::GuestSessionService,
     handlers::auth::AuthenticatedUser,
     marketplace::*,
-    offer::OfferMetadata,
+    offer::{OfferMerchant, OfferMetadata},
     ports::PortError,
     principal::BuyerPrincipal,
     trade::*,
@@ -133,6 +133,33 @@ pub struct CreateListing {
 }
 #[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
+pub struct MerchantDisplayInput {
+    pub name: String,
+    pub location: Option<String>,
+}
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateMerchantOffer {
+    pub title: String,
+    pub description: Option<String>,
+    pub categories: Vec<String>,
+    pub merchant: MerchantDisplayInput,
+    pub city: Option<String>,
+    pub currency: Option<String>,
+    pub unit: String,
+    pub remaining: u64,
+    pub amount_shannons: String,
+    #[schema(format = DateTime)]
+    pub expires_at: String,
+    pub redemption: Option<String>,
+    pub restrictions: Option<String>,
+    #[schema(format = DateTime)]
+    pub redemption_start_at: Option<String>,
+    #[schema(format = DateTime)]
+    pub redemption_end_at: Option<String>,
+}
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CreateTrade {
     pub listing_id: Uuid,
     pub expected_amount_shannons: String,
@@ -150,6 +177,88 @@ fn default_limit() -> u16 {
 fn page(value: Result<Query<Pagination>, QueryRejection>) -> Result<PageRequest, ApiError> {
     let Query(value) = value.map_err(|_| bad("invalid pagination parameters"))?;
     PageRequest::new(value.after, value.limit).map_err(|_| bad("limit must be between 1 and 100"))
+}
+
+fn validate_text(value: &str, max: usize, message: &'static str) -> Result<(), ApiError> {
+    if value.trim().is_empty() || value.contains('\0') || value.chars().count() > max {
+        return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, message));
+    }
+    Ok(())
+}
+
+fn optional_timestamp(value: Option<String>) -> Result<Option<String>, ApiError> {
+    value
+        .map(|value| {
+            DateTime::parse_from_rfc3339(&value)
+                .map(|parsed| parsed.with_timezone(&Utc).to_rfc3339())
+                .map_err(|_| {
+                    ApiError(
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        "redemption timestamps must be RFC3339 timestamps",
+                    )
+                })
+        })
+        .transpose()
+}
+
+fn validate_merchant_offer(input: &CreateMerchantOffer) -> Result<(), ApiError> {
+    validate_text(&input.title, 160, "title must be 1 to 160 characters")?;
+    if let Some(value) = &input.description {
+        validate_text(value, 2000, "description must be 1 to 2000 characters")?;
+    }
+    validate_text(
+        &input.merchant.name,
+        160,
+        "merchant name must be 1 to 160 characters",
+    )?;
+    if let Some(value) = &input.merchant.location {
+        validate_text(value, 160, "merchant location must be 1 to 160 characters")?;
+    }
+    validate_text(&input.unit, 64, "unit must be 1 to 64 characters")?;
+    if input.remaining == 0 {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "remaining must be greater than zero",
+        ));
+    }
+    if input.categories.len() > 20
+        || input.categories.iter().any(|value| {
+            value.trim().is_empty() || value.contains('\0') || value.chars().count() > 50
+        })
+    {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "categories must contain at most 20 non-empty values of 50 characters",
+        ));
+    }
+    if let Some(value) = &input.city {
+        validate_text(value, 120, "city must be 1 to 120 characters")?;
+    }
+    if let Some(value) = &input.currency
+        && (value.len() != 3 || !value.bytes().all(|byte| byte.is_ascii_uppercase()))
+    {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "currency must be a three-letter uppercase code",
+        ));
+    }
+    if let Some(value) = &input.redemption {
+        validate_text(value, 2000, "redemption must be 1 to 2000 characters")?;
+    }
+    if let Some(value) = &input.restrictions {
+        validate_text(value, 2000, "restrictions must be 1 to 2000 characters")?;
+    }
+    let start = optional_timestamp(input.redemption_start_at.clone())?;
+    let end = optional_timestamp(input.redemption_end_at.clone())?;
+    if let (Some(start), Some(end)) = (start, end)
+        && start > end
+    {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "redemption_end_at must not precede redemption_start_at",
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -290,6 +399,7 @@ pub fn router<S>(state: MarketplaceState) -> Router<S> {
         .route("/v1/me/entitlements", get(my_entitlements))
         .route("/v1/entitlements/{id}", get(entitlement))
         .route("/v1/listings", get(listings).post(create_listing))
+        .route("/v1/merchant/offers", post(create_merchant_offer))
         .route("/v1/listings/{id}", get(listing))
         .route("/v1/listings/{id}/metadata", get(metadata))
         .route("/v1/trades", post(create_trade))
@@ -417,6 +527,118 @@ pub async fn create_listing(
         .await?;
     let listing = state.service.listing_snapshot(listing.id).await?;
     let mut result = response(StatusCode::CREATED, ListingResponse::from(listing));
+    result.headers_mut().insert(
+        header::LOCATION,
+        format!("/v1/listings/{id}").parse().unwrap(),
+    );
+    Ok(result)
+}
+#[utoipa::path(
+    post,
+    path="/v1/merchant/offers",
+    params(("Idempotency-Key"=Uuid,Header,description="Stable UUID reused for retries; becomes the listing ID")),
+    request_body=CreateMerchantOffer,
+    responses((status=201,body=ListingResponse),(status=400,body=ApiErrorBody),(status=401,description="Authentication required"),(status=409,body=ApiErrorBody),(status=422,body=ApiErrorBody),(status=503,body=ApiErrorBody)),
+    security(("bearerAuth"=[])),
+    tag="Marketplace"
+)]
+pub async fn create_merchant_offer(
+    AuthenticatedUser(user): AuthenticatedUser,
+    State(state): State<MarketplaceState>,
+    headers: HeaderMap,
+    input: Result<Json<CreateMerchantOffer>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    let id = key(&headers)?;
+    let input = body(input)?;
+    validate_merchant_offer(&input)?;
+    let expires_at = DateTime::parse_from_rfc3339(&input.expires_at)
+        .map_err(|_| {
+            ApiError(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "expires_at must be an RFC3339 timestamp with timezone",
+            )
+        })?
+        .with_timezone(&Utc);
+    let expires_at =
+        DateTime::from_timestamp_micros(expires_at.timestamp_micros()).ok_or(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "expires_at is outside the supported timestamp range",
+        ))?;
+    let amount_shannons = amount(&input.amount_shannons)?;
+
+    // The idempotency key is also the listing ID. Resolve a committed listing
+    // before applying the new-request expiry rule, so a retry remains safe even
+    // when the original offer has since expired.
+    match state.service.listing_snapshot(id).await {
+        Ok(existing)
+            if existing.listing.listing.seller_id == user.id
+                && existing.listing.listing.amount_shannons == amount_shannons
+                && existing.listing.listing.expires_at == expires_at
+                && existing.listing.pass.unit == input.unit
+                && existing.listing.pass.remaining == input.remaining =>
+        {
+            let mut result = response(StatusCode::OK, ListingResponse::from(existing));
+            result.headers_mut().insert(
+                header::LOCATION,
+                format!("/v1/listings/{id}").parse().unwrap(),
+            );
+            return Ok(result);
+        }
+        Ok(_) => {
+            return Err(ApiError(
+                StatusCode::CONFLICT,
+                "request conflicts with a previous idempotency key",
+            ));
+        }
+        Err(PortError::NotFound) => {}
+        Err(error) => return Err(error.into()),
+    }
+    if expires_at <= Utc::now() {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "expires_at must be in the future",
+        ));
+    }
+    let redemption_start_at = optional_timestamp(input.redemption_start_at)?;
+    let redemption_end_at = optional_timestamp(input.redemption_end_at)?;
+    let listing = Listing {
+        id,
+        entitlement_id: EntitlementId(Uuid::new_v4()),
+        seller_id: user.id,
+        amount_shannons,
+        expires_at,
+    };
+    state
+        .service
+        .create_merchant_offer(MerchantOfferDraft {
+            listing: listing.clone(),
+            unit: input.unit,
+            remaining_units: input.remaining,
+            metadata: OfferMetadata {
+                listing_id: id,
+                version: 1,
+                title: Some(input.title),
+                description: input.description,
+                merchant_id: None,
+                merchant: Some(OfferMerchant {
+                    id: None,
+                    name: input.merchant.name,
+                    location: input.merchant.location,
+                    verified: false,
+                }),
+                city: input.city,
+                currency: input.currency,
+                categories: input.categories,
+                redemption: input.redemption,
+                restrictions: input.restrictions,
+                redemption_start_at,
+                redemption_end_at,
+                media: Vec::new(),
+            },
+        })
+        .await?;
+    let offer = state.service.listing_snapshot(id).await?;
+    let mut result = response(StatusCode::CREATED, ListingResponse::from(offer));
     result.headers_mut().insert(
         header::LOCATION,
         format!("/v1/listings/{id}").parse().unwrap(),

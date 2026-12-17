@@ -215,7 +215,9 @@ impl NotificationStore for PostgresNotificationStore {
             .await
             .map_err(|_| NotificationError::Unavailable)?;
         let mut accepted = Vec::new();
-        for id in &unique_ids {
+        let mut lock_ids = unique_ids.clone();
+        lock_ids.sort_unstable();
+        for id in &lock_ids {
             let result = sqlx::query(&format!(
                 "UPDATE notifications SET saved_at=COALESCE(saved_at,clock_timestamp()) WHERE id=$1 AND {column}=$2{guest_filter}"
             ))
