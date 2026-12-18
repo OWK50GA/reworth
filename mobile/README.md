@@ -26,6 +26,13 @@ EXPO_PUBLIC_API_URL=https://reworth-73ge.onrender.com/v1/
 Home and Explore share cached Offer pages, and `/offers/<uuid>` opens a public
 Offer. Live mode also supports account sign-in, onboarding, preferences,
 saved-search management, owned Passes, and publishing an owned Pass as an Offer.
+My Passes also offers **Create Offer** when the account has no Passes. This
+creates a unit-based Pass and its first Offer with title, description,
+merchant display details, city, categories, CKB price, quantity, Offer expiry,
+redemption instructions, restrictions, and optional redemption start/end
+timestamps. Enter redemption timestamps in RFC3339 format with a timezone.
+Merchant details are unverified, and image upload is not part of this flow.
+Uncertain submissions keep their original request ID and payload for retry.
 The backend persists alert choices and search definitions; matching and
 notification delivery are not active yet. Checkout remains in the demo flow
 only when live browsing is disabled.

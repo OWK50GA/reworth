@@ -83,6 +83,7 @@ export function Field({
   label,
   value,
   onChange,
+  multiline = false,
   keyboardType = "default",
   secureTextEntry = false,
   autoCapitalize = "sentences",
@@ -91,6 +92,7 @@ export function Field({
   label: string;
   value: string;
   onChange: (s: string) => void;
+  multiline?: boolean;
   keyboardType?: KeyboardTypeOptions;
   secureTextEntry?: boolean;
   autoCapitalize?: "none" | "sentences" | "words" | "characters";
@@ -106,6 +108,8 @@ export function Field({
           accessibilityLabel={label}
           value={value}
           onChangeText={onChange}
+          multiline={multiline}
+          numberOfLines={multiline ? 4 : 1}
           keyboardType={keyboardType}
           secureTextEntry={secureTextEntry && !passwordVisible}
           autoCapitalize={autoCapitalize}
@@ -120,6 +124,7 @@ export function Field({
               padding: 14,
               paddingRight: secureTextEntry ? 56 : 14,
               minHeight: 50,
+              ...(multiline ? { minHeight: 112, textAlignVertical: "top" as const } : {}),
             },
           ]}
         />

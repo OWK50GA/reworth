@@ -62,6 +62,22 @@ export type NotificationPage = { items: Notification[]; next_cursor: string | nu
 export type NotificationSync = { saved: Notification[]; rejected_ids: string[] };
 export type BuyerCredential = { token: string; guestSession?: never } | { guestSession: string; token?: never };
 export type PublishOfferInput = { entitlement_id: string; amount_shannons: string; expires_at: string };
+export type CreateMerchantOfferInput = {
+  title: string;
+  description: string | null;
+  categories: string[];
+  merchant: { name: string; location: string | null };
+  city: string | null;
+  currency: string | null;
+  unit: string;
+  remaining: number;
+  amount_shannons: string;
+  expires_at: string;
+  redemption: string | null;
+  restrictions: string | null;
+  redemption_start_at: string | null;
+  redemption_end_at: string | null;
+};
 export type TradeStatus = "creating_invoice" | "awaiting_payment" | "settling" | "completing" | "completed" | "cancelling" | "cancelled";
 export type Trade = {
   id: string; listing_id: string; entitlement_id: string; seller_id: string; buyer_id: string;
@@ -386,6 +402,15 @@ export function listOffers(after?: string, signal?: AbortSignal) {
 
 export function getOffer(id: string, signal?: AbortSignal) {
   return request(`/v1/listings/${encodeURIComponent(id)}`, parseOffer, { signal });
+}
+
+export function createMerchantOffer(token: string, key: string, input: CreateMerchantOfferInput) {
+  return request("/v1/merchant/offers", parseOffer, {
+    method: "POST",
+    token,
+    idempotencyKey: key,
+    body: input,
+  });
 }
 
 function parseOwnedPass(value: unknown): OwnedPass {

@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ApiError,
+  createMerchantOffer,
   createSavedSearch,
   deleteSavedSearch,
   getOwnedPass,
@@ -21,6 +22,7 @@ import {
   type OnboardingStatus,
   type PublishOfferInput,
   type CreateTradeInput,
+  type CreateMerchantOfferInput,
   type Preferences,
   type SavedSearchInput,
 } from "../data/api";
@@ -122,6 +124,23 @@ export function usePublishOffer() {
       if (session) {
         void client.invalidateQueries({ queryKey: accountKey(session.id, "passes") });
         void client.invalidateQueries({ queryKey: accountKey(session.id, `pass:${input.entitlement_id}`) });
+      }
+      void client.invalidateQueries({ queryKey: ["offers"] });
+    },
+  });
+}
+export function useCreateMerchantOffer() {
+  const session = useSessionStore((state) => state.session);
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, input }: { key: string; input: CreateMerchantOfferInput }) => {
+      if (!session) throw new Error("Sign in to create an Offer.");
+      return accountRequest(session.id, (token) => createMerchantOffer(token, key, input));
+    },
+    onSuccess: (offer) => {
+      if (session) {
+        void client.invalidateQueries({ queryKey: accountKey(session.id, "passes") });
+        void client.invalidateQueries({ queryKey: accountKey(session.id, `pass:${offer.entitlement_id}`) });
       }
       void client.invalidateQueries({ queryKey: ["offers"] });
     },

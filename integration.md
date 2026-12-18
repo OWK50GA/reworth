@@ -380,9 +380,10 @@ Replace the placeholder with a timestamp in the future when sending the request;
 an already-past expiry makes the Offer unavailable.
 
 The idempotency UUID becomes the listing ID. Reuse it on timeout; changed
-parameters with the same key conflict. There is no public entitlement
-provisioning endpoint, so test inventory must be provisioned by a controlled
-backend setup.
+parameters with the same key conflict. Owned Pass responses include nullable
+`listing_id`, and keep it after an Offer expires or sells. There is no public
+entitlement provisioning endpoint, so test inventory for this older endpoint
+must be provisioned by a controlled backend setup.
 
 ### Merchant demo publishing
 
@@ -421,11 +422,12 @@ Content-Type: application/json
 
 The server creates the entitlement, initial credential, listing, and metadata
 version atomically. The response is the normal public listing response with a
-share URL. Reuse the same `Idempotency-Key` and body after a timeout; a changed
-listing amount, seller, or expiry conflicts. Merchant display data is stored as
-Offer JSONB and is unverified (`verified` is always false for this endpoint).
-Media upload is separate; the mobile client should omit media here until a
-controlled upload has produced an object key.
+share URL. Reuse the same `Idempotency-Key` and body after a timeout; changing
+any listing or descriptive field with the same key conflicts. Merchant display
+data is stored as Offer JSONB and is unverified (`verified` is always false for
+this endpoint). Redemption timestamps must be RFC3339 values with an explicit
+timezone; either bound can be omitted. Media upload is separate; the mobile
+client omits media until a controlled upload has produced an object key.
 
 ## Checkout and payment progress
 
