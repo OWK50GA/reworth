@@ -33,18 +33,20 @@ impl AppState {
             )
             .map_err(|error| crate::error::AppError::Config(error.to_string()))?,
         );
+        let credentials = Arc::new(crate::adapters::postgres::PostgresStore::new(db.clone()));
         let mut marketplace = crate::marketplace::MarketplaceService::with_credentials_and_metadata(
             Arc::new(
                 crate::adapters::postgres_marketplace::PostgresMarketplaceRead::new(db.clone()),
             ),
             trades.clone(),
-            Arc::new(crate::adapters::postgres::PostgresStore::new(db.clone())),
+            credentials.clone(),
             Arc::new(
                 crate::adapters::postgres_offer_metadata::PostgresOfferMetadataStore::new(
                     db.clone(),
                 ),
             ),
         );
+        marketplace = marketplace.with_merchant_offer_store(credentials);
         if let Some(base_url) = config.media_public_base_url.as_deref() {
             let urls = Arc::new(
                 crate::storage::PublicMediaUrlStore::new(base_url)

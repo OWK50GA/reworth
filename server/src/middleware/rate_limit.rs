@@ -182,18 +182,31 @@ fn classify(method: &Method, path: &str) -> RateCategory {
 }
 
 fn request_identity(request: &Request<axum::body::Body>) -> Option<String> {
-    let header = if request.headers().get_all("x-guest-session").iter().count() == 1 {
-        request.headers().get("x-guest-session")
-    } else if request.headers().get_all("authorization").iter().count() == 1 {
-        request.headers().get("authorization")
-    } else {
-        None
-    }?;
+    let (is_authorization, header) =
+        if request.headers().get_all("x-guest-session").iter().count() == 1 {
+            (false, request.headers().get("x-guest-session"))
+        } else if request.headers().get_all("authorization").iter().count() == 1 {
+            (true, request.headers().get("authorization"))
+        } else {
+            return None;
+        };
+    let header = header?;
     let value = header.to_str().ok()?;
     if value.is_empty() || value.len() > 4096 {
         return None;
     }
-    Some(hex::encode(Sha256::digest(value.as_bytes())))
+    let identity = if is_authorization {
+        let mut pieces = value.split_ascii_whitespace();
+        let scheme = pieces.next()?;
+        let token = pieces.next()?;
+        if !scheme.eq_ignore_ascii_case("bearer") || pieces.next().is_some() {
+            return None;
+        }
+        token
+    } else {
+        value
+    };
+    Some(hex::encode(Sha256::digest(identity.as_bytes())))
 }
 
 fn principal_key(
@@ -363,6 +376,20 @@ mod tests {
         let key = request_identity(&request).unwrap();
         assert_ne!(key, "secret-value");
         assert_eq!(key.len(), 64);
+    }
+
+    #[test]
+    fn equivalent_bearer_headers_share_an_identity_key() {
+        let mut first = request("10.0.0.10:4000".parse().unwrap(), None);
+        first
+            .headers_mut()
+            .insert("authorization", "Bearer secret-value".parse().unwrap());
+        let mut second = request("10.0.0.10:4000".parse().unwrap(), None);
+        second
+            .headers_mut()
+            .insert("authorization", "  bEaReR\tsecret-value  ".parse().unwrap());
+
+        assert_eq!(request_identity(&first), request_identity(&second));
     }
 
     #[test]

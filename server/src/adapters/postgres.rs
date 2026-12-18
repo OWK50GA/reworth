@@ -1,12 +1,15 @@
 //! PostgreSQL implementation of the entitlement and credential storage ports.
 //! Every mutation locks the entitlement first; trade IDs are durable retry keys.
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::{
     domain::{EntitlementId, EntitlementStatus},
+    marketplace::MerchantOfferStore,
     ports::*,
+    trade::Listing,
 };
 
 #[derive(Clone)]
@@ -184,6 +187,113 @@ impl PostgresStore {
         };
         tx.commit().await.map_err(db_error)?;
         Ok(credential)
+    }
+}
+
+fn offer_timestamp(value: Option<&String>) -> PortResult<Option<DateTime<Utc>>> {
+    value
+        .map(|value| {
+            DateTime::parse_from_rfc3339(value)
+                .map(|value| value.with_timezone(&Utc))
+                .map_err(|_| PortError::Conflict)
+        })
+        .transpose()
+}
+
+#[async_trait]
+impl MerchantOfferStore for PostgresStore {
+    async fn create(&self, draft: crate::marketplace::MerchantOfferDraft) -> PortResult<Listing> {
+        let remaining = i64::try_from(draft.remaining_units).map_err(|_| PortError::Conflict)?;
+        let merchant = draft
+            .metadata
+            .merchant
+            .as_ref()
+            .map(serde_json::to_value)
+            .transpose()
+            .map_err(|_| PortError::Conflict)?;
+        let categories =
+            serde_json::to_value(&draft.metadata.categories).map_err(|_| PortError::Conflict)?;
+        let start = offer_timestamp(draft.metadata.redemption_start_at.as_ref())?;
+        let end = offer_timestamp(draft.metadata.redemption_end_at.as_ref())?;
+        let mut tx = self.pool.begin().await.map_err(db_error)?;
+
+        if let Some(existing) = sqlx::query_as::<_, (Uuid, Uuid, Uuid, String, DateTime<Utc>, String, i64)>(
+            "SELECT l.id,l.entitlement_id,l.seller_id,l.amount_shannons::text,l.expires_at,e.unit,e.remaining_units FROM listings l JOIN entitlements e ON e.id=l.entitlement_id WHERE l.id=$1 FOR UPDATE",
+        )
+        .bind(draft.listing.id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_error)?
+        {
+            if existing.1 != draft.listing.entitlement_id.0
+                || existing.2 != draft.listing.seller_id
+                || existing.3 != draft.listing.amount_shannons.to_string()
+                || existing.4 != draft.listing.expires_at
+                || existing.5 != draft.unit
+                || existing.6 != remaining
+            {
+                return Err(PortError::Conflict);
+            }
+            tx.commit().await.map_err(db_error)?;
+            return Ok(Listing {
+                id: existing.0,
+                entitlement_id: EntitlementId(existing.1),
+                seller_id: existing.2,
+                amount_shannons: existing
+                    .3
+                    .parse::<u64>()
+                    .ok()
+                    .and_then(|value| value.try_into().ok())
+                    .ok_or(PortError::Unavailable)?,
+                expires_at: existing.4,
+            });
+        }
+
+        sqlx::query("INSERT INTO entitlements (id,owner_id,status,unit,remaining_units) VALUES ($1,$2,'available',$3,$4)")
+            .bind(draft.listing.entitlement_id.0)
+            .bind(draft.listing.seller_id)
+            .bind(&draft.unit)
+            .bind(remaining)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+        let credential_id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO credentials (id,entitlement_id,owner_id,active) VALUES ($1,$2,$3,true)",
+        )
+        .bind(credential_id)
+        .bind(draft.listing.entitlement_id.0)
+        .bind(draft.listing.seller_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        sqlx::query("INSERT INTO listings (id,entitlement_id,seller_id,amount_shannons,expires_at,status) VALUES ($1,$2,$3,$4::text::numeric,$5,'active')")
+            .bind(draft.listing.id)
+            .bind(draft.listing.entitlement_id.0)
+            .bind(draft.listing.seller_id)
+            .bind(draft.listing.amount_shannons.to_string())
+            .bind(draft.listing.expires_at)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+        sqlx::query("INSERT INTO offer_metadata_versions (listing_id,version,title,description,merchant_id,merchant,city,currency,categories,redemption_instructions,restrictions,redemption_start_at,redemption_end_at) VALUES ($1,1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)")
+            .bind(draft.listing.id)
+            .bind(&draft.metadata.title)
+            .bind(&draft.metadata.description)
+            .bind(draft.metadata.merchant_id)
+            .bind(merchant)
+            .bind(&draft.metadata.city)
+            .bind(&draft.metadata.currency)
+            .bind(categories)
+            .bind(&draft.metadata.redemption)
+            .bind(&draft.metadata.restrictions)
+            .bind(start)
+            .bind(end)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+        tx.commit().await.map_err(db_error)?;
+        Ok(draft.listing)
     }
 }
 

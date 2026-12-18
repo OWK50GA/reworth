@@ -40,6 +40,7 @@ impl Modify for SecurityAddon {
         crate::handlers::marketplace::listing,
         crate::handlers::marketplace::metadata,
         crate::handlers::marketplace::create_listing,
+        crate::handlers::marketplace::create_merchant_offer,
         crate::handlers::marketplace::create_trade,
         crate::handlers::marketplace::trade,
         crate::handlers::marketplace::cancel_trade,
@@ -64,6 +65,8 @@ impl Modify for SecurityAddon {
     components(
         schemas(crate::handlers::auth::Credentials, crate::auth::Session, crate::auth::User,
             crate::handlers::marketplace::CreateListing,
+            crate::handlers::marketplace::CreateMerchantOffer,
+            crate::handlers::marketplace::MerchantDisplayInput,
             crate::handlers::marketplace::CreateTrade,
             crate::handlers::marketplace::ListingResponse,
             crate::handlers::marketplace::EntitlementResponse,
