@@ -5,7 +5,9 @@ import { Button, Expiry, StatePanel } from "../components/ui";
 import { useDemo } from "../state";
 import { useTheme } from "../theme";
 import { useNow } from "../hooks/use-marketplace";
-export default function Notifications() {
+import { apiConfigured } from "../data/api";
+import { LiveNotifications } from "../components/live-notifications";
+function DemoNotifications() {
   const { state, profile } = useDemo();
   const { ui } = useTheme();
   const router = useRouter(),
@@ -62,4 +64,7 @@ export default function Notifications() {
       )}
     </Page>
   );
+}
+export default function Notifications() {
+  return apiConfigured ? <LiveNotifications /> : <DemoNotifications />;
 }

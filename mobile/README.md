@@ -11,7 +11,30 @@ npm run android
 npm run web
 ```
 
-Use Node 22.23+ and an SDK-compatible Expo Go installation. No API keys or backend service are needed.
+## Backend Offer browsing
+
+Live public Offer browsing uses the configured API URL. `.env.local` points to
+the hosted API by default. Restart Expo after changing it. You can also use
+`http://10.0.2.2:3001/v1/` for an Android emulator, the development machine's
+LAN address with `/v1/` for a physical phone, or `http://127.0.0.1:3001/v1/`
+for the host browser. Leave `EXPO_PUBLIC_API_URL` unset to use the local demo.
+
+```dotenv
+EXPO_PUBLIC_API_URL=https://reworth-73ge.onrender.com/v1/
+```
+
+Home and Explore share cached Offer pages, and `/offers/<uuid>` opens a public
+Offer. Live mode also supports account sign-in, onboarding, preferences,
+saved-search management, owned Passes, and publishing an owned Pass as an Offer.
+The backend persists alert choices and search definitions; matching and
+notification delivery are not active yet. Checkout remains in the demo flow
+only when live browsing is disabled.
+Web sign-in lasts only until the page reloads. Native builds store the short-lived
+access token in SecureStore. The API does not currently issue refresh tokens or
+revoke sessions, so an expired token requires signing in again.
+
+Use Node 22.23+ and an SDK-compatible Expo Go installation. The local demo
+needs no backend. Live browsing uses the configured API.
 
 ## Core journey
 
@@ -21,11 +44,14 @@ Explore keeps filters and sorting behind the sliders button beside search. Chang
 
 Profile includes a local display name and optional email, appearance, merchant follows, inbox preferences, currency and help. The inbox links to activity and owned passes expiring within 48 hours. Passes, listings, reservations, transaction history and settings survive restarts. Development builds include checkout outcome controls and a confirmed marketplace reset under Profile → About Reworth → Developer tools.
 
-QR generation, authentication, transfers, interests, balances, push notifications, real payments and backend integration are deferred. Checkout and redemption record actions on the device. No money moves and pass references do not grant merchant entry.
+Transfers, interests, balances, push notification delivery and real payments are deferred. Checkout and redemption record actions on the device. No money moves and pass references do not grant merchant entry.
 
 ## Architecture
 
 - `src/theme.tsx`: semantic palettes, typography and persisted appearance/onboarding settings.
+- `src/query-client.ts` and `src/hooks/use-offers.ts`: shared cached Offer pages and Offer details.
+- `src/data/api.ts` and `src/hooks/use-account.ts`: validated API calls, session-scoped private queries and account mutations.
+- `src/state/session.ts`: in-memory web sessions and native SecureStore sessions.
 - `src/state.tsx`: account context with serialized updates and expiry handling.
 - `src/data/storage.ts` validates the versioned snapshot, restores reservations and publishes changes after a successful write.
 - `src/data/demo.ts`: pure validated transaction transitions and reservation expiry.

@@ -8,6 +8,11 @@ import { DemoProvider, useAccount } from "../state";
 import { Launch, Onboarding } from "../components/launch";
 import { StyleSheet, View } from "react-native";
 import { StatePanel } from "../components/ui";
+import { apiConfigured } from "../data/api";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "../query-client";
+import { SessionRuntime } from "../hooks/use-account";
+import { GuestSessionRuntime } from "../hooks/use-guest";
 SplashScreen.preventAutoHideAsync().catch(() => {});
 function Content() {
   const { colors, dark, ready, onboarded, reducedMotion } = useTheme();
@@ -25,7 +30,7 @@ function Content() {
     !ready ||
     reducedMotion === null ||
     (!fonts && !error) ||
-    (!snapshot && !loadError)
+    (!apiConfigured && !snapshot && !loadError)
   )
     return null;
   return (
@@ -40,7 +45,7 @@ function Content() {
       }}
     >
       <StatusBar style={dark ? "light" : "dark"} />
-      {loadError ? (
+      {loadError && !apiConfigured ? (
         <View style={{ flex: 1, padding: 24, justifyContent: "center" }}>
           <StatePanel
             title="Your passes couldn’t be opened"
@@ -59,7 +64,7 @@ function Content() {
             }
             aria-hidden={!launched}
           >
-            {!onboarded ? (
+            {!apiConfigured && !onboarded ? (
               <Onboarding />
             ) : (
               <Stack
@@ -83,9 +88,13 @@ function Content() {
 export default function RootLayout() {
   return (
     <ThemeProvider>
-      <DemoProvider>
-        <Content />
-      </DemoProvider>
+      <QueryClientProvider client={queryClient}>
+        {apiConfigured && <SessionRuntime />}
+        {apiConfigured && <GuestSessionRuntime />}
+        <DemoProvider>
+          <Content />
+        </DemoProvider>
+      </QueryClientProvider>
     </ThemeProvider>
   );
 }

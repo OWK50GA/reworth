@@ -64,6 +64,7 @@ The session response contains `user`, `access_token`, `token_type: "Bearer"`,
 and `expires_in: 900`. The current backend has no refresh tokens, password
 reset, email verification, MFA, or logout revocation. Seller and buyer IDs are
 always taken from the authenticated token, never the request body.
+Passwords must contain at least 6 characters and no more than 128 UTF-8 bytes.
 
 ## Onboarding contract (Steps 1–3)
 
@@ -312,6 +313,10 @@ GET /v1/me/entitlements
 GET /v1/me/entitlements?limit=20&after=<next_cursor>
 GET /v1/entitlements/<entitlement_id>
 ```
+
+Each owned Pass contains `id`, `status`, and nullable `listing_id`. The listing
+ID remains present when its Offer has expired or sold, because each Pass can
+have only one listing record. Only the current owner can read these responses.
 
 ### Shareable Offer links
 

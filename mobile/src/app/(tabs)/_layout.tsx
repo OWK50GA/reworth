@@ -1,13 +1,14 @@
 import { Tabs } from "expo-router";
 import { Icon } from "../../components/ui";
 import { useTheme } from "../../theme";
+import { apiConfigured } from "../../data/api";
 export default function TabLayout() {
-  const { colors, reducedMotion } = useTheme();
+  const { colors } = useTheme();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        animation: reducedMotion ? "none" : "fade",
+        animation: "none",
         tabBarActiveTintColor: colors.teal,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
@@ -41,7 +42,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="assets"
         options={{
-          title: "My Assets",
+          title: apiConfigured ? "My Passes" : "My Assets",
           tabBarIcon: ({ focused }) => (
             <Icon name="layers" color={focused ? colors.teal : colors.muted} />
           ),
@@ -50,6 +51,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="activity"
         options={{
+          href: apiConfigured ? null : "/activity",
           title: "Activity",
           tabBarIcon: ({ focused }) => (
             <Icon

@@ -110,9 +110,9 @@ fn email(value: &str) -> AuthResult<String> {
 }
 
 fn password(value: &str) -> AuthResult<()> {
-    if value.chars().count() < 12 || value.len() > 128 {
+    if value.chars().count() < 6 || value.len() > 128 {
         return Err(AuthError::InvalidInput(
-            "password must have at least 12 characters and at most 128 bytes",
+            "password must have at least 6 characters and at most 128 bytes",
         ));
     }
     Ok(())
