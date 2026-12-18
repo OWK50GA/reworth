@@ -163,7 +163,7 @@ export function LivePassDetails() {
               {!pass.listing_id ? <Button label="Create Offer" onPress={() => router.push(`/sell/${pass.id}` as Href)} /> : null}
             </>
           ) : null}
-          {pass.status === "available" ? <Button secondary label="Redeem Pass" onPress={() => router.push(redeemPath as Href)} /> : !pass.listing_id && !guestMode ? (
+          {pass.status === "available" || pass.status === "sold" ? <Button secondary label="Redeem Pass" onPress={() => router.push(redeemPath as Href)} /> : !pass.listing_id && !guestMode ? (
             <Text style={ui.muted}>Only an available Pass can be published or redeemed.</Text>
           ) : null}
         </>
@@ -191,7 +191,7 @@ export function LiveRedeemPass() {
   const pass = query.data;
 
   async function confirmRedemption() {
-    if ((!guestMode && !session) || (guestMode && !guestSession) || !id || pass?.status !== "available" || redeem.isPending) return;
+    if ((!guestMode && !session) || (guestMode && !guestSession) || !id || !pass || !["available", "sold"].includes(pass.status) || redeem.isPending) return;
     setError("");
     try {
       const result = await redeem.mutateAsync(id);
@@ -224,7 +224,7 @@ export function LiveRedeemPass() {
         <StatePanel title="Pass unavailable" message="This Pass could not be found for your account." />
       ) : pass.status === "redeemed" ? (
         <StatePanel title="Pass already redeemed" message="This Pass has already been marked as redeemed." />
-      ) : pass.status !== "available" ? (
+      ) : pass.status !== "available" && pass.status !== "sold" ? (
         <StatePanel title="Pass can’t be redeemed" message={`This Pass is ${pass.status} and is not available for redemption.`} />
       ) : (
         <>
