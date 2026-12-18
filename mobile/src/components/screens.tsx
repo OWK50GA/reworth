@@ -37,13 +37,15 @@ export function Page({
   children,
   back = false,
   showNotifications = true,
+  notificationCount = 0,
 }: {
   title: string;
   children: ReactNode;
   back?: boolean;
   showNotifications?: boolean;
+  notificationCount?: number;
 }) {
-  const { ui } = useTheme();
+  const { ui, colors } = useTheme();
   const router = useRouter();
   return (
     <SafeAreaView style={ui.page} edges={["top", "bottom"]}>
@@ -64,11 +66,34 @@ export function Page({
             <Logo size={34} />
           )}
           {!back && showNotifications && (
-            <IconButton
-              name="bell"
-              label="Notifications"
-              onPress={() => router.push("/notifications")}
-            />
+            <View style={{ position: "relative" }}>
+              <IconButton
+                name="bell"
+                label={notificationCount > 0 ? `Notifications, ${notificationCount} unread` : "Notifications"}
+                onPress={() => router.push("/notifications")}
+              />
+              {notificationCount > 0 ? (
+                <View
+                  accessibilityLabel={`${notificationCount} unread notifications`}
+                  style={{
+                    position: "absolute",
+                    top: -2,
+                    right: -2,
+                    minWidth: 18,
+                    height: 18,
+                    paddingHorizontal: 4,
+                    borderRadius: 9,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: colors.amber,
+                  }}
+                >
+                  <Text style={{ color: colors.onPrimary, fontSize: 10, fontWeight: "800" }}>
+                    {notificationCount > 99 ? "99+" : notificationCount}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
           )}
         </View>
         <Text accessibilityRole="header" style={ui.title}>

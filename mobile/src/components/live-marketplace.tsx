@@ -13,6 +13,7 @@ import {
   type OfferMedia,
 } from "../data/api";
 import { useNow } from "../hooks/use-marketplace";
+import { useNotifications } from "../hooks/use-notifications";
 import { useOffer, useOffers } from "../hooks/use-offers";
 import { useTheme } from "../theme";
 import { Button, Icon, Skeleton, StatePanel } from "./ui";
@@ -78,6 +79,7 @@ export function LiveMarketplace({ explore = false }: { explore?: boolean }) {
   const { colors, ui } = useTheme();
   const router = useRouter();
   const offers = useOffers();
+  const notifications = useNotifications();
   const items = offers.data?.pages.flatMap((page) => page.items) ?? [];
   const now = useNow();
   const [search, setSearch] = useState("");
@@ -113,6 +115,7 @@ export function LiveMarketplace({ explore = false }: { explore?: boolean }) {
   return (
     <Page
       title={explore ? "Explore Offers" : "Available Offers"}
+      notificationCount={notifications.unreadCount}
     >
       <Text style={ui.muted}>
         Browse transferable services priced in CKB.
@@ -297,9 +300,9 @@ export function LiveOfferDetails({ id }: { id?: string }) {
           </View>
           {offer.seller_id === session?.user.id ? <StatePanel title="This is your Offer" message="You can’t buy an Offer from your own account." />
             : sessionStatus === "restoring" ? <StatePanel title="Checking sign-in" message="One moment." />
-              : <Button label={session ? "Buy Offer" : "Sign in to buy"} onPress={() => session
-                ? router.push({ pathname: "/checkout/[id]", params: { id: offer.id } })
-                : router.push("/sign-in")} />}
+              : <Button label={session ? "Buy Offer" : "Buy as guest"} onPress={() =>
+                router.push({ pathname: "/checkout/[id]", params: { id: offer.id } })
+              } />}
         </>
       ) : null}
     </Page>
