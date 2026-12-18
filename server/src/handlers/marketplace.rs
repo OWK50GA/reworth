@@ -240,14 +240,8 @@ fn matches_merchant_metadata(
         && metadata.categories == input.categories
         && metadata.redemption == input.redemption
         && metadata.restrictions == input.restrictions
-        && same_timestamp(
-            metadata.redemption_start_at.as_deref(),
-            redemption_start_at,
-        )
-        && same_timestamp(
-            metadata.redemption_end_at.as_deref(),
-            redemption_end_at,
-        )
+        && same_timestamp(metadata.redemption_start_at.as_deref(), redemption_start_at)
+        && same_timestamp(metadata.redemption_end_at.as_deref(), redemption_end_at)
 }
 
 fn validate_merchant_offer(input: &CreateMerchantOffer) -> Result<(), ApiError> {

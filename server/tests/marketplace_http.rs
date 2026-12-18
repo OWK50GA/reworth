@@ -122,12 +122,15 @@ impl Fixture {
             .unwrap(),
         );
         let credentials = Arc::new(PostgresStore::new(db.pool.clone()));
-        let marketplace = Arc::new(MarketplaceService::with_credentials_and_metadata(
-            Arc::new(PostgresMarketplaceRead::new(db.pool.clone())),
-            service.clone(),
-            credentials.clone(),
-            Arc::new(PostgresOfferMetadataStore::new(db.pool.clone())),
-        ).with_merchant_offer_store(credentials));
+        let marketplace = Arc::new(
+            MarketplaceService::with_credentials_and_metadata(
+                Arc::new(PostgresMarketplaceRead::new(db.pool.clone())),
+                service.clone(),
+                credentials.clone(),
+                Arc::new(PostgresOfferMetadataStore::new(db.pool.clone())),
+            )
+            .with_merchant_offer_store(credentials),
+        );
         let app = router(MarketplaceState {
             auth,
             service: marketplace,
@@ -332,9 +335,7 @@ async fn http_checkout_transfers_ownership_and_replays_without_duplicate_charge(
         StatusCode::OK
     );
     assert_eq!(
-        f.send("GET", &path, Some(&f.buyer), None, None)
-            .await
-            .body["listing_id"],
+        f.send("GET", &path, Some(&f.buyer), None, None).await.body["listing_id"],
         listing.to_string()
     );
     assert_eq!(
@@ -819,9 +820,15 @@ async fn merchant_offer_creation_persists_complete_metadata_and_retries_exactly(
         "redemption_end_at":end.to_rfc3339()
     });
     assert_eq!(
-        f.send("POST", "/v1/merchant/offers", None, Some(key), Some(body.clone()))
-            .await
-            .status,
+        f.send(
+            "POST",
+            "/v1/merchant/offers",
+            None,
+            Some(key),
+            Some(body.clone())
+        )
+        .await
+        .status,
         StatusCode::UNAUTHORIZED
     );
     let created = f
@@ -837,8 +844,14 @@ async fn merchant_offer_creation_persists_complete_metadata_and_retries_exactly(
     assert_eq!(created.body["id"], key.to_string());
     assert_eq!(created.body["metadata"]["title"], "Seven gym sessions");
     assert_eq!(created.body["metadata"]["merchant"]["verified"], false);
-    assert_eq!(created.body["metadata"]["redemption"], "Present your Pass at reception.");
-    assert_eq!(created.body["metadata"]["restrictions"], "Valid at the Lekki studio only.");
+    assert_eq!(
+        created.body["metadata"]["redemption"],
+        "Present your Pass at reception."
+    );
+    assert_eq!(
+        created.body["metadata"]["restrictions"],
+        "Valid at the Lekki studio only."
+    );
     assert_eq!(created.body["pass"]["remaining"], 7);
 
     let replay = f
@@ -857,7 +870,10 @@ async fn merchant_offer_creation_persists_complete_metadata_and_retries_exactly(
         .send("GET", &format!("/v1/listings/{key}"), None, None, None)
         .await;
     assert_eq!(public.status, StatusCode::OK);
-    assert_eq!(public.body["metadata"]["categories"], json!(["fitness", "wellness"]));
+    assert_eq!(
+        public.body["metadata"]["categories"],
+        json!(["fitness", "wellness"])
+    );
     assert_eq!(
         chrono::DateTime::parse_from_rfc3339(
             public.body["metadata"]["redemption_start_at"]
@@ -879,15 +895,27 @@ async fn merchant_offer_creation_persists_complete_metadata_and_retries_exactly(
     let mut changed = body.clone();
     changed["title"] = json!("A different title");
     assert_eq!(
-        f.send("POST", "/v1/merchant/offers", Some(&f.seller), Some(key), Some(changed))
-            .await
-            .status,
+        f.send(
+            "POST",
+            "/v1/merchant/offers",
+            Some(&f.seller),
+            Some(key),
+            Some(changed)
+        )
+        .await
+        .status,
         StatusCode::CONFLICT
     );
     assert_eq!(
-        f.send("POST", "/v1/merchant/offers", Some(&f.other), Some(key), Some(body))
-            .await
-            .status,
+        f.send(
+            "POST",
+            "/v1/merchant/offers",
+            Some(&f.other),
+            Some(key),
+            Some(body)
+        )
+        .await
+        .status,
         StatusCode::CONFLICT
     );
     f.finish().await;
@@ -930,7 +958,9 @@ fn openapi_documents_public_browse_and_protected_commands() {
     assert!(api["paths"]["/v1/trades"]["post"]["security"].is_array());
     assert!(api["paths"]["/v1/merchant/offers"]["post"]["security"].is_array());
     assert!(api["components"]["schemas"]["CreateMerchantOffer"].is_object());
-    assert!(api["components"]["schemas"]["EntitlementResponse"]["properties"]["listing_id"].is_object());
+    assert!(
+        api["components"]["schemas"]["EntitlementResponse"]["properties"]["listing_id"].is_object()
+    );
     assert_eq!(
         api["components"]["schemas"]["ListingResponse"]["properties"]["amount_shannons"]["type"],
         "string"
