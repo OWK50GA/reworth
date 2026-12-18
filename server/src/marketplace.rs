@@ -38,6 +38,7 @@ pub struct UnitPass {
 pub struct OwnedEntitlement {
     pub id: EntitlementId,
     pub status: EntitlementStatus,
+    pub listing_id: Option<Uuid>,
     pub pass: UnitPass,
 }
 

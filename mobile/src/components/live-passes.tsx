@@ -109,6 +109,7 @@ export function LivePasses() {
   const passes = query.data?.pages.flatMap((page) => page.items) ?? [];
   return (
     <Page title="My Passes" showNotifications={false}>
+      <Button label="Create Offer" onPress={() => router.push("/sell/new" as Href)} />
       {guest ? <GuestCheckoutRecoveries sessionId={guest.session_id} /> : null}
       {!session && guestState === "restoring" ? (
         <StatePanel title="Checking guest Passes" message="One moment." />

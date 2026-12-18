@@ -11,7 +11,9 @@ use server::{
     adapters::{
         memory::MemoryPaymentRail, postgres::PostgresStore,
         postgres_accounts::PostgresAccountStore, postgres_guest::PostgresGuestSessionStore,
-        postgres_marketplace::PostgresMarketplaceRead, postgres_trade::PostgresTradeRepository,
+        postgres_marketplace::PostgresMarketplaceRead,
+        postgres_offer_metadata::PostgresOfferMetadataStore,
+        postgres_trade::PostgresTradeRepository,
     },
     auth::AuthService,
     domain::{EntitlementId, TradeId},
@@ -119,11 +121,13 @@ impl Fixture {
             )
             .unwrap(),
         );
-        let marketplace = Arc::new(MarketplaceService::with_credentials(
+        let credentials = Arc::new(PostgresStore::new(db.pool.clone()));
+        let marketplace = Arc::new(MarketplaceService::with_credentials_and_metadata(
             Arc::new(PostgresMarketplaceRead::new(db.pool.clone())),
             service.clone(),
-            Arc::new(PostgresStore::new(db.pool.clone())),
-        ));
+            credentials.clone(),
+            Arc::new(PostgresOfferMetadataStore::new(db.pool.clone())),
+        ).with_merchant_offer_store(credentials));
         let app = router(MarketplaceState {
             auth,
             service: marketplace,
@@ -328,6 +332,12 @@ async fn http_checkout_transfers_ownership_and_replays_without_duplicate_charge(
         StatusCode::OK
     );
     assert_eq!(
+        f.send("GET", &path, Some(&f.buyer), None, None)
+            .await
+            .body["listing_id"],
+        listing.to_string()
+    );
+    assert_eq!(
         f.send(
             "POST",
             "/v1/listings",
@@ -417,6 +427,16 @@ async fn browsing_paginates_and_filters_expired_reserved_and_redeemed_entitlemen
             StatusCode::NOT_FOUND
         );
     }
+    let expired = f
+        .send(
+            "GET",
+            &format!("/v1/entitlements/{}", credentials[1].entitlement_id.0),
+            Some(&f.seller),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(expired.body["listing_id"], Uuid::from_u128(2).to_string());
     let own = f.provision(f.buyer.id).await;
     let page = f
         .send("GET", "/v1/me/entitlements", Some(&f.buyer), None, None)
@@ -426,6 +446,7 @@ async fn browsing_paginates_and_filters_expired_reserved_and_redeemed_entitlemen
         page.body["items"][0]["id"],
         own.entitlement_id.0.to_string()
     );
+    assert!(page.body["items"][0]["listing_id"].is_null());
     let first = f
         .send(
             "GET",
@@ -745,7 +766,7 @@ async fn unknown_payment_outcomes_are_visible_without_releasing_or_inviting_paym
 #[ignore = "requires TEST_DATABASE_URL; HTTP workflow with simulated payments"]
 async fn redemption_is_owner_only_atomic_and_single_use() {
     let f = Fixture::new().await;
-    let (_, credential, _) = f.listed().await;
+    let (listing, credential, _) = f.listed().await;
     let path = format!("/v1/entitlements/{}/redeem", credential.entitlement_id.0);
     assert_eq!(
         f.send("POST", &path, Some(&f.other), None, None)
@@ -756,6 +777,7 @@ async fn redemption_is_owner_only_atomic_and_single_use() {
     let redeemed = f.send("POST", &path, Some(&f.seller), None, None).await;
     assert_eq!(redeemed.status, StatusCode::OK);
     assert_eq!(redeemed.body["status"], "redeemed");
+    assert_eq!(redeemed.body["listing_id"], listing.to_string());
     assert_eq!(
         f.send("POST", &path, Some(&f.seller), None, None)
             .await
@@ -770,6 +792,104 @@ async fn redemption_is_owner_only_atomic_and_single_use() {
             .await
             .unwrap();
     assert_eq!(count, 1);
+    f.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL; HTTP workflow with simulated payments"]
+async fn merchant_offer_creation_persists_complete_metadata_and_retries_exactly() {
+    let f = Fixture::new().await;
+    let key = Uuid::new_v4();
+    let start = Utc::now() + chrono::Duration::hours(1);
+    let end = start + chrono::Duration::hours(8);
+    let body = json!({
+        "title":"Seven gym sessions",
+        "description":"Seven sessions at Form Studio.",
+        "categories":["fitness","wellness"],
+        "merchant":{"name":"Form Studio","location":"Lekki Phase 1, Lagos"},
+        "city":"Lagos",
+        "currency":"NGN",
+        "unit":"sessions",
+        "remaining":7,
+        "amount_shannons":"1000000",
+        "expires_at":(Utc::now()+chrono::Duration::days(7)).to_rfc3339(),
+        "redemption":"Present your Pass at reception.",
+        "restrictions":"Valid at the Lekki studio only.",
+        "redemption_start_at":start.to_rfc3339(),
+        "redemption_end_at":end.to_rfc3339()
+    });
+    assert_eq!(
+        f.send("POST", "/v1/merchant/offers", None, Some(key), Some(body.clone()))
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    let created = f
+        .send(
+            "POST",
+            "/v1/merchant/offers",
+            Some(&f.seller),
+            Some(key),
+            Some(body.clone()),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body["id"], key.to_string());
+    assert_eq!(created.body["metadata"]["title"], "Seven gym sessions");
+    assert_eq!(created.body["metadata"]["merchant"]["verified"], false);
+    assert_eq!(created.body["metadata"]["redemption"], "Present your Pass at reception.");
+    assert_eq!(created.body["metadata"]["restrictions"], "Valid at the Lekki studio only.");
+    assert_eq!(created.body["pass"]["remaining"], 7);
+
+    let replay = f
+        .send(
+            "POST",
+            "/v1/merchant/offers",
+            Some(&f.seller),
+            Some(key),
+            Some(body.clone()),
+        )
+        .await;
+    assert_eq!(replay.status, StatusCode::OK);
+    assert_eq!(replay.body["id"], key.to_string());
+
+    let public = f
+        .send("GET", &format!("/v1/listings/{key}"), None, None, None)
+        .await;
+    assert_eq!(public.status, StatusCode::OK);
+    assert_eq!(public.body["metadata"]["categories"], json!(["fitness", "wellness"]));
+    assert_eq!(
+        chrono::DateTime::parse_from_rfc3339(
+            public.body["metadata"]["redemption_start_at"]
+                .as_str()
+                .unwrap()
+        )
+        .unwrap()
+        .timestamp_micros(),
+        start.timestamp_micros()
+    );
+
+    let owned = f
+        .send("GET", "/v1/me/entitlements", Some(&f.seller), None, None)
+        .await;
+    assert_eq!(owned.body["items"].as_array().unwrap().len(), 1);
+    assert_eq!(owned.body["items"][0]["listing_id"], key.to_string());
+    assert_eq!(owned.body["items"][0]["pass"]["unit"], "sessions");
+
+    let mut changed = body.clone();
+    changed["title"] = json!("A different title");
+    assert_eq!(
+        f.send("POST", "/v1/merchant/offers", Some(&f.seller), Some(key), Some(changed))
+            .await
+            .status,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        f.send("POST", "/v1/merchant/offers", Some(&f.other), Some(key), Some(body))
+            .await
+            .status,
+        StatusCode::CONFLICT
+    );
     f.finish().await;
 }
 
@@ -810,6 +930,7 @@ fn openapi_documents_public_browse_and_protected_commands() {
     assert!(api["paths"]["/v1/trades"]["post"]["security"].is_array());
     assert!(api["paths"]["/v1/merchant/offers"]["post"]["security"].is_array());
     assert!(api["components"]["schemas"]["CreateMerchantOffer"].is_object());
+    assert!(api["components"]["schemas"]["EntitlementResponse"]["properties"]["listing_id"].is_object());
     assert_eq!(
         api["components"]["schemas"]["ListingResponse"]["properties"]["amount_shannons"]["type"],
         "string"

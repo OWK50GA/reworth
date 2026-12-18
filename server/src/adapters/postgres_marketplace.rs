@@ -24,6 +24,7 @@ struct EntitlementRow {
     status: String,
     unit: String,
     remaining_units: i64,
+    listing_id: Option<Uuid>,
 }
 impl EntitlementRow {
     fn domain(self) -> PortResult<OwnedEntitlement> {
@@ -37,6 +38,7 @@ impl EntitlementRow {
         Ok(OwnedEntitlement {
             id: EntitlementId(self.id),
             status,
+            listing_id: self.listing_id,
             pass: crate::marketplace::UnitPass {
                 kind: "unit_based",
                 unit: self.unit,
@@ -128,7 +130,7 @@ impl MarketplaceRead for PostgresMarketplaceRead {
         page: PageRequest,
     ) -> PortResult<Page<OwnedEntitlement>> {
         let page = PageRequest::new(page.after, page.limit)?;
-        let mut rows=sqlx::query_as::<_,EntitlementRow>("SELECT id,status,unit,remaining_units FROM entitlements WHERE owner_id=$1 AND ($2::uuid IS NULL OR id>$2) ORDER BY id LIMIT $3")
+        let mut rows=sqlx::query_as::<_,EntitlementRow>("SELECT e.id,e.status,e.unit,e.remaining_units,l.id AS listing_id FROM entitlements e LEFT JOIN listings l ON l.entitlement_id=e.id WHERE e.owner_id=$1 AND ($2::uuid IS NULL OR e.id>$2) ORDER BY e.id LIMIT $3")
             .bind(owner).bind(page.after).bind(i64::from(page.limit)+1).fetch_all(&self.pool).await.map_err(db_error)?;
         let more = rows.len() > usize::from(page.limit);
         rows.truncate(usize::from(page.limit));
@@ -147,7 +149,7 @@ impl MarketplaceRead for PostgresMarketplaceRead {
     }
     async fn entitlement(&self, id: EntitlementId, owner: Uuid) -> PortResult<OwnedEntitlement> {
         sqlx::query_as::<_, EntitlementRow>(
-            "SELECT id,status,unit,remaining_units FROM entitlements WHERE id=$1 AND owner_id=$2",
+            "SELECT e.id,e.status,e.unit,e.remaining_units,l.id AS listing_id FROM entitlements e LEFT JOIN listings l ON l.entitlement_id=e.id WHERE e.id=$1 AND e.owner_id=$2",
         )
         .bind(id.0)
         .bind(owner)

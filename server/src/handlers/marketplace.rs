@@ -190,15 +190,64 @@ fn optional_timestamp(value: Option<String>) -> Result<Option<String>, ApiError>
     value
         .map(|value| {
             DateTime::parse_from_rfc3339(&value)
-                .map(|parsed| parsed.with_timezone(&Utc).to_rfc3339())
                 .map_err(|_| {
                     ApiError(
                         StatusCode::UNPROCESSABLE_ENTITY,
                         "redemption timestamps must be RFC3339 timestamps",
                     )
                 })
+                .and_then(|parsed| {
+                    let utc = parsed.with_timezone(&Utc);
+                    DateTime::from_timestamp_micros(utc.timestamp_micros())
+                        .map(|normalized| normalized.to_rfc3339())
+                        .ok_or(ApiError(
+                            StatusCode::UNPROCESSABLE_ENTITY,
+                            "redemption timestamp is outside the supported range",
+                        ))
+                })
         })
         .transpose()
+}
+
+fn same_timestamp(value: Option<&str>, requested: Option<&str>) -> bool {
+    match (value, requested) {
+        (None, None) => true,
+        (Some(value), Some(requested)) => DateTime::parse_from_rfc3339(value)
+            .ok()
+            .zip(DateTime::parse_from_rfc3339(requested).ok())
+            .is_some_and(|(value, requested)| value == requested),
+        _ => false,
+    }
+}
+
+fn matches_merchant_metadata(
+    metadata: &OfferMetadata,
+    input: &CreateMerchantOffer,
+    redemption_start_at: Option<&str>,
+    redemption_end_at: Option<&str>,
+) -> bool {
+    metadata.title.as_deref() == Some(input.title.as_str())
+        && metadata.description == input.description
+        && metadata.merchant_id.is_none()
+        && metadata.merchant.as_ref().is_some_and(|merchant| {
+            merchant.id.is_none()
+                && merchant.name == input.merchant.name
+                && merchant.location == input.merchant.location
+                && !merchant.verified
+        })
+        && metadata.city == input.city
+        && metadata.currency == input.currency
+        && metadata.categories == input.categories
+        && metadata.redemption == input.redemption
+        && metadata.restrictions == input.restrictions
+        && same_timestamp(
+            metadata.redemption_start_at.as_deref(),
+            redemption_start_at,
+        )
+        && same_timestamp(
+            metadata.redemption_end_at.as_deref(),
+            redemption_end_at,
+        )
 }
 
 fn validate_merchant_offer(input: &CreateMerchantOffer) -> Result<(), ApiError> {
@@ -265,6 +314,7 @@ fn validate_merchant_offer(input: &CreateMerchantOffer) -> Result<(), ApiError> 
 pub struct EntitlementResponse {
     pub id: Uuid,
     pub status: &'static str,
+    pub listing_id: Option<Uuid>,
     pub pass: UnitPass,
 }
 impl From<OwnedEntitlement> for EntitlementResponse {
@@ -279,6 +329,7 @@ impl From<OwnedEntitlement> for EntitlementResponse {
                 EntitlementStatus::Redeemed => "redeemed",
                 EntitlementStatus::Expired => "expired",
             },
+            listing_id: value.listing_id,
             pass: value.pass,
         }
     }
@@ -565,6 +616,8 @@ pub async fn create_merchant_offer(
             "expires_at is outside the supported timestamp range",
         ))?;
     let amount_shannons = amount(&input.amount_shannons)?;
+    let redemption_start_at = optional_timestamp(input.redemption_start_at.clone())?;
+    let redemption_end_at = optional_timestamp(input.redemption_end_at.clone())?;
 
     // The idempotency key is also the listing ID. Resolve a committed listing
     // before applying the new-request expiry rule, so a retry remains safe even
@@ -575,7 +628,15 @@ pub async fn create_merchant_offer(
                 && existing.listing.listing.amount_shannons == amount_shannons
                 && existing.listing.listing.expires_at == expires_at
                 && existing.listing.pass.unit == input.unit
-                && existing.listing.pass.remaining == input.remaining =>
+                && existing.listing.pass.remaining == input.remaining
+                && existing.metadata.as_ref().is_some_and(|metadata| {
+                    matches_merchant_metadata(
+                        metadata,
+                        &input,
+                        redemption_start_at.as_deref(),
+                        redemption_end_at.as_deref(),
+                    )
+                }) =>
         {
             let mut result = response(StatusCode::OK, ListingResponse::from(existing));
             result.headers_mut().insert(
@@ -599,8 +660,6 @@ pub async fn create_merchant_offer(
             "expires_at must be in the future",
         ));
     }
-    let redemption_start_at = optional_timestamp(input.redemption_start_at)?;
-    let redemption_end_at = optional_timestamp(input.redemption_end_at)?;
     let listing = Listing {
         id,
         entitlement_id: EntitlementId(Uuid::new_v4()),
